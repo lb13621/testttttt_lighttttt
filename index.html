@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>平面圖燈具配置工具 (多組網格 + 復原Ctrl+Z + 雲端同步版)</title>
+<title>平面圖燈具配置工具 (獨立圖層 + 比例尺隔離版)</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; height: 100vh; background: #1e1e1e; color: #fff; overflow: hidden; }
@@ -38,7 +38,7 @@
   .divider-v { width: 1px; height: 20px; background: #555; margin: 0 2px; }
 
   .sidebar {
-    width: 335px; background: #252526; border-left: 1px solid #444;
+    width: 340px; background: #252526; border-left: 1px solid #444;
     display: flex; flex-direction: column; overflow: hidden; z-index: 150;
     transition: width 0.2s ease, opacity 0.2s ease;
   }
@@ -70,6 +70,16 @@
   .lock-btn.unlocked { background: #e67e22; color: #fff; }
   .lock-btn.locked { background: #28a745; color: #fff; }
 
+  /* 圖層清單卡片 */
+  .layer-list { display: flex; flex-direction: column; gap: 5px; }
+  .layer-item {
+    background: #252526; border: 1px solid #555; border-radius: 6px; padding: 6px 8px;
+    display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px;
+  }
+  .layer-item.active-layer {
+    background: #1f3347; border: 1.5px solid #4a90e2; font-weight: bold;
+  }
+
   .palette-list { display: flex; flex-direction: column; gap: 6px; }
   .palette-item {
     background: #333; border: 1px solid #555; border-radius: 6px; padding: 8px 8px;
@@ -83,7 +93,7 @@
   .icon-btn {
     background: #444; border: 1px solid #666; border-radius: 4px;
     width: 24px; height: 24px; font-size: 12px; font-weight: bold; cursor: pointer;
-    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #fff;
   }
   .lock-palette-btn { color: #ccc; }
   .lock-palette-btn.is-locked { background: #28a745; color: #fff; border-color: #28a745; }
@@ -131,7 +141,7 @@
       <button class="btn btn-gray" style="padding:3px 8px;" onclick="closeGhModal()">✕</button>
     </div>
     <div style="font-size:12px; color:#ccc; line-height:1.5;">
-      設定完成後，系統會自動將平面圖、多組網格與燈具配置存成 <code>data.json</code> 到您的 GitHub 儲存庫，手機與電腦打開網址即可自動同步。
+      設定完成後，系統會自動將平面圖、獨立圖層網格與燈具配置存成 <code>data.json</code> 到您的 GitHub 儲存庫。
     </div>
     <div>
       <div style="font-size:12px; margin-bottom:4px; color:#aaa;">GitHub 帳號 (Owner)：</div>
@@ -161,7 +171,6 @@
     <span class="save-status" id="saveStatus">✓ 本機已儲存</span>
     <input type="file" id="bgUpload" accept="image/*" style="display:none;">
     <button class="btn" onclick="document.getElementById('bgUpload').click()">📂 匯入平面圖</button>
-    <!-- 新增：復原與重做按鈕 -->
     <button class="btn btn-gray" id="undoBtn" onclick="undoAction()" title="復原上一步 (Ctrl+Z)" disabled>↩️ 復原</button>
     <button class="btn btn-gray" id="redoBtn" onclick="redoAction()" title="重做下一步 (Ctrl+Y)" disabled>↪️ 重做</button>
     <button class="btn btn-gray" onclick="zoomByStep(0.15)">🔍+</button>
@@ -202,34 +211,32 @@
 
   <div class="sidebar" id="rightSidebar">
     <div class="tab-bar">
-      <button class="tab-btn active" id="tabBtn_grid" onclick="switchTab('grid')">📐 網格與底圖</button>
+      <button class="tab-btn active" id="tabBtn_grid" onclick="switchTab('grid')">📐 網格與圖層</button>
       <button class="tab-btn" id="tabBtn_place" onclick="switchTab('place')">💡 排燈與素材</button>
       <button class="tab-btn" id="tabBtn_create" onclick="switchTab('create')">➕ 新增/改素材</button>
     </div>
 
-    <!-- 分頁 1：多組網格管理、比例尺與透明度 -->
+    <!-- 分頁 1：獨立圖層網格管理 -->
     <div class="tab-content active" id="tab_grid">
       <div class="section-title" style="margin-top:0;">
-        <span>📐 多組網格管理與對圖</span>
-        <div style="display:flex; gap:4px;">
-          <button class="btn btn-green" style="padding:2px 7px; font-size:11px;" onclick="addNewGrid()">➕ 新增網格</button>
-          <button class="btn btn-red" id="delGridBtn" style="padding:2px 7px; font-size:11px;" onclick="deleteActiveGrid()">🗑️ 刪除</button>
-        </div>
+        <span>🗂️ 獨立圖層清單 (互不干擾)</span>
+        <button class="btn btn-green" style="padding:2px 8px; font-size:11px;" onclick="addNewGrid()">➕ 新增圖層網格</button>
+      </div>
+      
+      <!-- 視覺化圖層列表：可切換目前編輯圖層、開關眼睛顯示、單獨鎖定整層 -->
+      <div class="layer-list" id="layerListBox"></div>
+
+      <div class="section-title" style="margin-top:4px;">
+        <span id="activeLayerEditTitle">📐 編輯「圖層 1」網格參數</span>
+        <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="renameActiveGrid()">✎ 改名</button>
       </div>
       <div class="panel-box">
-        <div class="row-between">
-          <span>編輯目標網格：</span>
-          <div style="display:flex; gap:4px; align-items:center;">
-            <select id="activeGridSelect" onchange="switchActiveGrid(parseInt(this.value))" style="width:140px; font-weight:bold; color:#8ad0ff;"></select>
-            <button class="btn btn-gray" style="padding:4px 6px; font-size:12px;" onclick="renameActiveGrid()" title="重新命名此網格">✎</button>
-          </div>
-        </div>
         <button id="lockGridBtn" class="lock-btn unlocked" onclick="toggleGridLock()">
           🔓 未鎖定：拖曳紅框／拉右下角藍點對圖
         </button>
         <div class="row-between">
           <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
-            <input type="checkbox" id="showGrid" checked onchange="drawCanvas()"> 顯示所有網格線
+            <input type="checkbox" id="showGrid" checked onchange="drawCanvas()"> 顯示網格線
           </label>
           <div style="display:flex; align-items:center; gap:4px;">
             <span style="font-size:12px;">1格實際 =</span>
@@ -254,7 +261,7 @@
           </div>
         </div>
         <div class="scale-badge" id="scaleInfoBadge">
-          目前比例：1 格 (60 cm) = 36 × 36 px
+          本圖層比例：1 格 (60 cm) = 36 × 36 px
         </div>
       </div>
 
@@ -293,6 +300,12 @@
 
     <!-- 分頁 2：排燈磁吸設定、素材拖曳庫與數量統計 -->
     <div class="tab-content" id="tab_place">
+      <!-- 頂部提示目前正在哪一個圖層上排燈，並支援快速切換圖層 -->
+      <div style="background:#1a3a52; border:1px solid #4a90e2; padding:6px 8px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+        <span>目前排燈圖層：</span>
+        <select id="quickLayerSelect" onchange="switchActiveGrid(parseInt(this.value))" style="width:165px; font-weight:bold; color:#8ad0ff;"></select>
+      </div>
+
       <div class="section-title" style="margin-top:0;">🧲 磁吸對齊設定</div>
       <div class="panel-box">
         <div class="row-between">
@@ -327,7 +340,7 @@
       </div>
       <div class="palette-list" id="paletteList"></div>
 
-      <div class="section-title">📊 燈具數量即時統計</div>
+      <div class="section-title">📊 燈具數量即時統計 (全圖層合計)</div>
       <div class="stats-box" id="statsBox">尚未放置任何燈具</div>
     </div>
 
@@ -388,18 +401,22 @@ let bgImageDataURL = null;
 
 let viewTransform = { scale: 1.0, panX: 30, panY: 20 };
 
-// 支援多組獨立網格系統
+// 獨立圖層網格系統：每個圖層有自己的 visible(眼睛顯示)、locked(鎖定)、比例尺
 let grids = [
-  { id: 'g1', name: '主網格 1', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false }
+  { id: 'g1', name: '圖層 1 (主空間)', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false, visible: true }
 ];
 let activeGridIndex = 0;
 
 function getActiveGrid() {
   if (!grids || grids.length === 0) {
-    grids = [{ id: 'g1', name: '主網格 1', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false }];
+    grids = [{ id: 'g1', name: '圖層 1 (主空間)', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false, visible: true }];
   }
   if (activeGridIndex < 0 || activeGridIndex >= grids.length) activeGridIndex = 0;
   return grids[activeGridIndex];
+}
+
+function getGridById(id) {
+  return grids.find(g => g.id === id) || null;
 }
 
 const DEFAULT_PALETTE = [
@@ -426,10 +443,11 @@ let initialPinchDist = 0;
 let initialPinchScale = 1.0;
 let lastPinchMidX = 0, lastPinchMidY = 0;
 
-// 復原 (Undo) 與重做 (Redo) 歷史紀錄堆疊
+// 復原與重做
 const MAX_HISTORY = 40;
 let undoStack = [];
 let redoStack = [];
+let dragStartSnapshot = null;
 
 function createHistorySnapshot() {
   return JSON.stringify({
@@ -486,9 +504,6 @@ function redoAction() {
   updateHistoryButtons();
 }
 
-// 拖曳開始前的快照暫存
-let dragStartSnapshot = null;
-
 let ghConfig = { owner: '', repo: '', token: '', autoSync: true };
 let syncDebounceTimer = null;
 
@@ -541,7 +556,7 @@ function buildCurrentStatePayload() {
     updatedAt: Date.now(),
     grids,
     activeGridIndex,
-    gridBox: getActiveGrid(), // 相容舊版欄位
+    gridBox: getActiveGrid(),
     realCellCm: document.getElementById('realCellCm').value,
     bgResolutionScale: document.getElementById('bgResolutionScale').value,
     bgOpacity: document.getElementById('bgOpacity').value,
@@ -770,16 +785,27 @@ function applyLoadedData(data) {
     document.getElementById('gridOpacityVal').innerText = data.gridOpacity + '%';
   }
   if (data.grids && Array.isArray(data.grids) && data.grids.length > 0) {
-    grids = data.grids;
+    grids = data.grids.map(g => ({ visible: true, ...g }));
     activeGridIndex = Math.min(grids.length - 1, Math.max(0, data.activeGridIndex || 0));
   } else if (data.gridBox) {
-    grids = [{ id: 'g1', name: '主網格 1', ...data.gridBox }];
+    grids = [{ id: 'g1', name: '圖層 1 (主空間)', visible: true, ...data.gridBox }];
     activeGridIndex = 0;
+  }
+
+  if (data.paletteItems) paletteItems = data.paletteItems;
+  if (data.placedItems) {
+    const fallbackM = getMetrics();
+    const defaultGridId = grids[0].id;
+    // 遷移舊存檔燈具：為每顆已放置燈具鎖定其建立時的比例尺與所屬圖層
+    placedItems = data.placedItems.map(it => ({
+      ...it,
+      layerId: it.layerId || defaultGridId,
+      pxPerCmX: it.pxPerCmX || fallbackM.pxPerCmX,
+      pxPerCmY: it.pxPerCmY || fallbackM.pxPerCmY
+    }));
   }
   syncGridControlsUI();
 
-  if (data.paletteItems) paletteItems = data.paletteItems;
-  if (data.placedItems) placedItems = data.placedItems;
   if (data.bgImageDataURL) {
     bgImageDataURL = data.bgImageDataURL;
     const img = new Image();
@@ -791,51 +817,109 @@ function applyLoadedData(data) {
   }
 }
 
-// 多組網格切換與管理函式
+// 渲染獨立圖層清單與快速切換選單
 function syncGridControlsUI() {
-  const sel = document.getElementById('activeGridSelect');
-  sel.innerHTML = grids.map((g, idx) =>
-    `<option value="${idx}" ${idx === activeGridIndex ? 'selected' : ''}>${g.name} (${g.cols}×${g.rows})</option>`
-  ).join('');
+  const layerBox = document.getElementById('layerListBox');
+  const quickSel = document.getElementById('quickLayerSelect');
+  const activeG = getActiveGrid();
 
-  const g = getActiveGrid();
-  document.getElementById('gridCols').value = g.cols;
-  document.getElementById('gridRows').value = g.rows;
-  document.getElementById('delGridBtn').style.display = grids.length > 1 ? 'inline-block' : 'none';
+  if (layerBox) {
+    layerBox.innerHTML = '';
+    grids.forEach((g, idx) => {
+      const isActive = (idx === activeGridIndex);
+      const itemCount = placedItems.filter(p => p.layerId === g.id).length;
+      const div = document.createElement('div');
+      div.className = 'layer-item' + (isActive ? ' active-layer' : '');
+      div.onclick = () => switchActiveGrid(idx);
+
+      div.innerHTML = `
+        <button class="icon-btn" style="background:${g.visible !== false ? '#2c3e50' : '#1e1e1e'}; opacity:${g.visible !== false ? '1' : '0.45'};"
+          title="${g.visible !== false ? '隱藏此圖層(網格與燈具)' : '顯示此圖層'}"
+          onclick="toggleLayerVisibility(event, ${idx})">👁️</button>
+        <div style="flex:1; overflow:hidden;">
+          <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isActive ? '▶ ' : ''}${g.name}</div>
+          <div style="font-size:11px; color:#aaa;">${g.cols}×${g.rows} 格 ｜ ${itemCount} 組燈具</div>
+        </div>
+        <button class="icon-btn ${g.locked ? 'is-locked' : ''}" style="${g.locked ? 'background:#28a745;border-color:#28a745;' : ''}"
+          title="${g.locked ? '圖層已鎖定 (點此解鎖)' : '鎖定此圖層 (網格與燈具皆不可移動)'}"
+          onclick="toggleLayerLockByIndex(event, ${idx})">${g.locked ? '🔒' : '🔓'}</button>
+        ${grids.length > 1 ? `<button class="icon-btn del-palette-btn" title="刪除此圖層網格" onclick="deleteGridByIndex(event, ${idx})">✕</button>` : ''}
+      `;
+      layerBox.appendChild(div);
+    });
+  }
+
+  if (quickSel) {
+    quickSel.innerHTML = grids.map((g, idx) =>
+      `<option value="${idx}" ${idx === activeGridIndex ? 'selected' : ''}>${g.name}</option>`
+    ).join('');
+  }
+
+  document.getElementById('activeLayerEditTitle').innerText = `📐 編輯「${activeG.name}」參數`;
+  document.getElementById('gridCols').value = activeG.cols;
+  document.getElementById('gridRows').value = activeG.rows;
   updateLockBtnUI();
 }
 
+function toggleLayerVisibility(e, idx) {
+  e.stopPropagation();
+  recordHistory();
+  grids[idx].visible = (grids[idx].visible === false) ? true : false;
+  selectedIndices = [];
+  syncGridControlsUI();
+  updateUI();
+  triggerSave();
+}
+
+function toggleLayerLockByIndex(e, idx) {
+  e.stopPropagation();
+  recordHistory();
+  grids[idx].locked = !grids[idx].locked;
+  selectedIndices = [];
+  syncGridControlsUI();
+  updateUI();
+  triggerSave();
+}
+
+// 新增圖層網格：預設自動鎖定先前的圖層，保護原本已設置好的燈具與網格不被誤動
 function addNewGrid() {
   recordHistory();
   const prev = getActiveGrid();
+  prev.locked = true; // 自動保護原本第一個圖層
+
   const newNum = grids.length + 1;
   grids.push({
     id: 'g_' + Date.now(),
-    name: `網格 ${newNum}`,
+    name: `圖層 ${newNum} (新區域)`,
     x: Math.min(canvas.width - 150, prev.x + 40),
     y: Math.min(canvas.height - 150, prev.y + 40),
-    w: Math.round(prev.w * 0.6),
-    h: Math.round(prev.h * 0.6),
-    cols: Math.max(2, Math.round(prev.cols * 0.6)),
-    rows: Math.max(2, Math.round(prev.rows * 0.6)),
-    locked: false
+    w: Math.round(prev.w * 0.55),
+    h: Math.round(prev.h * 0.55),
+    cols: Math.max(2, Math.round(prev.cols * 0.55)),
+    rows: Math.max(2, Math.round(prev.rows * 0.55)),
+    locked: false,
+    visible: true
   });
   activeGridIndex = grids.length - 1;
+  selectedIndices = [];
   syncGridControlsUI();
   updateScaleDisplay();
+  updateUI();
   triggerSave();
 }
 
 function switchActiveGrid(idx) {
   activeGridIndex = idx;
+  selectedIndices = [];
   syncGridControlsUI();
   updateScaleDisplay();
+  updateUI();
   triggerSave();
 }
 
 function renameActiveGrid() {
   const g = getActiveGrid();
-  const newName = prompt('請輸入此網格的區域名稱（例如：大廳區、走廊區）：', g.name);
+  const newName = prompt('請輸入此圖層的區域名稱（例如：主客廳、走廊區）：', g.name);
   if (!newName || !newName.trim()) return;
   recordHistory();
   g.name = newName.trim();
@@ -843,15 +927,22 @@ function renameActiveGrid() {
   triggerSave();
 }
 
-function deleteActiveGrid() {
+function deleteGridByIndex(e, idx) {
+  e.stopPropagation();
   if (grids.length <= 1) return;
-  const g = getActiveGrid();
-  if (!confirm(`確定要刪除「${g.name}」嗎？（已放置的燈具會保留在畫布上）`)) return;
+  const target = grids[idx];
+  if (!confirm(`確定要刪除「${target.name}」嗎？（已放置的燈具會保留並轉移至第一個圖層）`)) return;
   recordHistory();
-  grids.splice(activeGridIndex, 1);
-  activeGridIndex = Math.max(0, activeGridIndex - 1);
+  const fallbackId = grids[idx === 0 ? 1 : 0].id;
+  placedItems.forEach(p => {
+    if (p.layerId === target.id) p.layerId = fallbackId;
+  });
+  grids.splice(idx, 1);
+  activeGridIndex = Math.max(0, Math.min(grids.length - 1, activeGridIndex));
+  selectedIndices = [];
   syncGridControlsUI();
   updateScaleDisplay();
+  updateUI();
   triggerSave();
 }
 
@@ -863,7 +954,7 @@ function clearAllMemory() {
   selectedIndices = [];
   bgImage = null;
   bgImageDataURL = null;
-  grids = [{ id: 'g1', name: '主網格 1', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false }];
+  grids = [{ id: 'g1', name: '圖層 1 (主空間)', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false, visible: true }];
   activeGridIndex = 0;
   syncGridControlsUI();
   switchTab('grid');
@@ -871,8 +962,8 @@ function clearAllMemory() {
   triggerSave();
 }
 
-function getMetrics() {
-  const g = getActiveGrid();
+function getMetrics(targetGrid = null) {
+  const g = targetGrid || getActiveGrid();
   const realCm = Math.max(1, parseFloat(document.getElementById('realCellCm').value) || 60);
   const cellW = g.w / g.cols;
   const cellH = g.h / g.rows;
@@ -884,7 +975,7 @@ function getMetrics() {
 function updateScaleDisplay() {
   const m = getMetrics();
   document.getElementById('scaleInfoBadge').innerText =
-    `目前比例：1 格 (${m.realCm} cm) = ${m.cellW.toFixed(1)} × ${m.cellH.toFixed(1)} px`;
+    `本圖層比例：1 格 (${m.realCm} cm) = ${m.cellW.toFixed(1)} × ${m.cellH.toFixed(1)} px`;
   updateCustomPreviewHint();
   drawCanvas();
 }
@@ -901,7 +992,7 @@ function updateLockBtnUI() {
   const btn = document.getElementById('lockGridBtn');
   if (g.locked) {
     btn.className = 'lock-btn locked';
-    btn.innerText = `🔒 已鎖定「${g.name}」（點此解除鎖定）`;
+    btn.innerText = `🔒 已鎖定「${g.name}」（網格與燈具皆受保護）`;
   } else {
     btn.className = 'lock-btn unlocked';
     btn.innerText = `🔓 未鎖定「${g.name}」：拖曳紅框／拉藍點對圖`;
@@ -912,7 +1003,7 @@ function toggleGridLock() {
   recordHistory();
   const g = getActiveGrid();
   g.locked = !g.locked;
-  updateLockBtnUI();
+  syncGridControlsUI();
   triggerSave();
   drawCanvas();
 }
@@ -937,13 +1028,12 @@ function updateGridFromInput() {
   triggerSave();
 }
 
-// 磁吸計算：優先吸附至目前作用中的網格 (getActiveGrid())
 function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   const mode = document.getElementById('snapMode').value;
   if (mode === 'none' && overrideAlign === null) return { x, y, snappedAngle: null };
 
   const g = getActiveGrid();
-  const m = getMetrics();
+  const m = getMetrics(g);
   if (x < g.x - m.cellW / 2 || x > g.x + g.w + m.cellW / 2 ||
       y < g.y - m.cellH / 2 || y > g.y + g.h + m.cellH / 2) {
     return { x, y, snappedAngle: null };
@@ -954,10 +1044,14 @@ function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   const alignInCell = overrideAlign || document.getElementById('alignInCell').value;
   const autoRot = forceAutoRot !== null ? forceAutoRot : document.getElementById('autoRotateEdge').checked;
 
-  const itemLenPxX = item ? item.cmL * m.pxPerCmX : m.cellW;
-  const itemLenPxY = item ? item.cmL * m.pxPerCmY : m.cellH;
-  const itemWidPxX = item ? item.cmW * m.pxPerCmX : m.cellW;
-  const itemWidPxY = item ? item.cmW * m.pxPerCmY : m.cellH;
+  // 優先使用燈具自身鎖定的比例尺，確保吸附對齊完全貼合它自己的實際長度
+  const pX = (item && item.pxPerCmX) ? item.pxPerCmX : m.pxPerCmX;
+  const pY = (item && item.pxPerCmY) ? item.pxPerCmY : m.pxPerCmY;
+
+  const itemLenPxX = item ? item.cmL * pX : m.cellW;
+  const itemLenPxY = item ? item.cmL * pY : m.cellH;
+  const itemWidPxX = item ? item.cmW * pX : m.cellW;
+  const itemWidPxY = item ? item.cmW * pY : m.cellH;
 
   const colIdx = Math.min(g.cols - 1, Math.max(0, Math.floor(relX / m.cellW)));
   const rowIdx = Math.min(g.rows - 1, Math.max(0, Math.floor(relY / m.cellH)));
@@ -1009,13 +1103,27 @@ function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   return { x, y, snappedAngle: null };
 }
 
+function isItemEffectivelyLocked(item) {
+  if (item.locked) return true;
+  const layer = getGridById(item.layerId);
+  // 若該燈具屬於其他圖層，或所屬圖層已整層鎖定，則自動保護不被誤動
+  if (layer && (layer.locked || layer.id !== getActiveGrid().id)) return true;
+  return false;
+}
+
+function isItemVisible(item) {
+  const layer = getGridById(item.layerId);
+  if (layer && layer.visible === false) return false;
+  return true;
+}
+
 function snapSelectedAlign(alignType) {
   if (selectedIndices.length === 0) return;
   recordHistory();
   document.getElementById('alignInCell').value = alignType;
   selectedIndices.forEach(idx => {
     const it = placedItems[idx];
-    if (it.locked) return;
+    if (isItemEffectivelyLocked(it)) return;
     const snapped = applySnap(it.x, it.y, it, alignType, false);
     it.x = snapped.x;
     it.y = snapped.y;
@@ -1056,7 +1164,10 @@ function togglePaletteGroupLock(e, idx) {
 
 function toggleAllPlacedLock(lockState) {
   recordHistory();
-  placedItems.forEach(p => { p.locked = lockState; });
+  const activeLayerId = getActiveGrid().id;
+  placedItems.forEach(p => {
+    if (p.layerId === activeLayerId) p.locked = lockState;
+  });
   paletteItems.forEach(t => { t.locked = lockState; });
   renderPalette();
   updateUI();
@@ -1202,9 +1313,16 @@ container.addEventListener('drop', (e) => {
   addItemToCanvas(paletteItems[idx], pt.x, pt.y);
 });
 
+// 新增燈具時，永久記錄「當下所屬圖層 (layerId)」與「當下網格比例尺 (pxPerCmX, pxPerCmY)」
 function addItemToCanvas(template, rawX, rawY) {
   recordHistory();
+  const activeG = getActiveGrid();
+  const m = getMetrics(activeG);
+
   const newItem = {
+    layerId: activeG.id,
+    pxPerCmX: m.pxPerCmX,
+    pxPerCmY: m.pxPerCmY,
     paletteId: template.id || null,
     name: template.name,
     shape: template.shape,
@@ -1224,6 +1342,7 @@ function addItemToCanvas(template, rawX, rawY) {
   }
   placedItems.push(newItem);
   selectedIndices = [placedItems.length - 1];
+  syncGridControlsUI();
   updateUI();
   triggerSave();
 }
@@ -1327,12 +1446,12 @@ function resizeBackgroundImage(resetGrid = false, shouldSave = true) {
   if (shouldSave) triggerSave();
 }
 
-// 繪製所有網格 (目前作用中的網格以紅線與藍框顯示，其餘網格以淡青色虛線顯示)
 function drawGridOverlay() {
   if (!document.getElementById('showGrid').checked) return;
   const gAlpha = (parseFloat(document.getElementById('gridOpacity').value) || 45) / 100;
 
   grids.forEach((g, idx) => {
+    if (g.visible === false) return; // 隱藏的圖層不繪製網格
     const isActive = (idx === activeGridIndex);
     const cellW = g.w / g.cols;
     const cellH = g.h / g.rows;
@@ -1342,7 +1461,7 @@ function drawGridOverlay() {
       ctx.strokeStyle = `rgba(255, 0, 85, ${gAlpha})`;
       ctx.lineWidth = 1;
     } else {
-      ctx.strokeStyle = `rgba(0, 168, 255, ${gAlpha * 0.65})`;
+      ctx.strokeStyle = `rgba(0, 168, 255, ${gAlpha * 0.55})`;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
     }
@@ -1361,7 +1480,6 @@ function drawGridOverlay() {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 僅在目前選取且未鎖定的網格繪製藍色對圖控制框與右下角縮放手把
     if (isActive && !g.locked) {
       ctx.strokeStyle = '#00a8ff';
       ctx.lineWidth = 2.5;
@@ -1386,11 +1504,14 @@ function drawGridOverlay() {
   });
 }
 
+// 關鍵修正：每顆燈具使用「自己誕生時記錄的比例尺 (item.pxPerCmX, item.pxPerCmY)」繪製，不再受其他網格大小影響！
 function getItemPixelSize(item) {
-  const m = getMetrics();
+  const fallbackM = getMetrics();
+  const pX = item.pxPerCmX || fallbackM.pxPerCmX;
+  const pY = item.pxPerCmY || fallbackM.pxPerCmY;
   const isVertical = (Math.abs(item.angle % 180) === 90);
-  const wPx = isVertical ? item.cmL * m.pxPerCmY : item.cmL * m.pxPerCmX;
-  const hPx = isVertical ? item.cmW * m.pxPerCmX : item.cmW * m.pxPerCmY;
+  const wPx = isVertical ? item.cmL * pY : item.cmL * pX;
+  const hPx = isVertical ? item.cmW * pX : item.cmW * pY;
   return { w: Math.max(6, wPx), h: Math.max(5, hPx) };
 }
 
@@ -1416,14 +1537,21 @@ function drawCanvas(hideGridForExport = false) {
     drawGridOverlay();
   }
 
+  const activeLayerId = getActiveGrid().id;
+
   placedItems.forEach((item, idx) => {
+    if (!isItemVisible(item)) return; // 隱藏圖層的燈具不顯示
+
     const pxSize = getItemPixelSize(item);
+    const isOtherLayer = (item.layerId && item.layerId !== activeLayerId);
+
     ctx.save();
     ctx.translate(item.x, item.y);
     ctx.rotate((item.angle * Math.PI) / 180);
 
     ctx.fillStyle = item.color;
-    ctx.globalAlpha = 0.85;
+    // 在編輯模式下，非目前作用圖層的燈具稍微降低透明度以示區隔；匯出成品圖時全數以正常亮度繪製
+    ctx.globalAlpha = (!hideGridForExport && isOtherLayer) ? 0.65 : 0.85;
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 1.5;
 
@@ -1447,7 +1575,7 @@ function drawCanvas(hideGridForExport = false) {
     }
     ctx.restore();
 
-    if (!hideGridForExport && item.locked) {
+    if (!hideGridForExport && item.locked && !isOtherLayer) {
       ctx.save();
       ctx.font = '12px sans-serif';
       ctx.textAlign = 'center';
@@ -1483,7 +1611,7 @@ function startSinglePointerAction(clientX, clientY, isShiftKey = false) {
   dragMode = null;
   dragStartSnapshot = createHistorySnapshot();
 
-  if (!isShiftKey && !g.locked && document.getElementById('showGrid').checked) {
+  if (!isShiftKey && !g.locked && g.visible !== false && document.getElementById('showGrid').checked) {
     const hx = g.x + g.w;
     const hy = g.y + g.h;
     const hitTol = 24 / viewTransform.scale;
@@ -1497,11 +1625,13 @@ function startSinglePointerAction(clientX, clientY, isShiftKey = false) {
   let lockedHit = -1;
   for (let i = placedItems.length - 1; i >= 0; i--) {
     const it = placedItems[i];
+    if (!isItemVisible(it)) continue;
+
     const pxSize = getItemPixelSize(it);
     const hitRadius = Math.max(pxSize.w, pxSize.h) / 2 + (14 / viewTransform.scale);
     if (Math.abs(pos.x - it.x) <= hitRadius && Math.abs(pos.y - it.y) <= hitRadius) {
-      if (!it.locked && unlockedHit === -1) unlockedHit = i;
-      if (it.locked && lockedHit === -1) lockedHit = i;
+      if (!isItemEffectivelyLocked(it) && unlockedHit === -1) unlockedHit = i;
+      if (isItemEffectivelyLocked(it) && lockedHit === -1) lockedHit = i;
     }
   }
 
@@ -1527,8 +1657,14 @@ function startSinglePointerAction(clientX, clientY, isShiftKey = false) {
     }
   }
 
+  // 若點中其他圖層或已鎖定燈具：若是同圖層手動鎖定的燈具則顯示解鎖鈕；若是其他圖層燈具則完全不誤觸，直接平滑移動畫布
   if (lockedHit !== -1 && !isShiftKey) {
-    selectedIndices = [lockedHit];
+    const hitItem = placedItems[lockedHit];
+    if (hitItem.layerId === g.id) {
+      selectedIndices = [lockedHit];
+    } else {
+      selectedIndices = [];
+    }
     dragMode = 'pan';
     panStartX = clientX - viewTransform.panX;
     panStartY = clientY - viewTransform.panY;
@@ -1546,7 +1682,7 @@ function startSinglePointerAction(clientX, clientY, isShiftKey = false) {
 
   selectedIndices = [];
 
-  if (!g.locked && document.getElementById('showGrid').checked) {
+  if (!g.locked && g.visible !== false && document.getElementById('showGrid').checked) {
     if (pos.x >= g.x && pos.x <= g.x + g.w &&
         pos.y >= g.y - 25 && pos.y <= g.y + g.h) {
       dragMode = 'gridMove';
@@ -1586,7 +1722,8 @@ function moveSinglePointerAction(clientX, clientY) {
 
     selectedIndices = [];
     placedItems.forEach((it, idx) => {
-      if (!it.locked && it.x >= minX && it.x <= maxX && it.y >= minY && it.y <= maxY) {
+      if (isItemVisible(it) && !isItemEffectivelyLocked(it) &&
+          it.x >= minX && it.x <= maxX && it.y >= minY && it.y <= maxY) {
         selectedIndices.push(idx);
       }
     });
@@ -1601,7 +1738,7 @@ function moveSinglePointerAction(clientX, clientY) {
     drawCanvas();
   } else if (dragMode === 'item' && primaryDragIndex !== -1) {
     const primaryItem = placedItems[primaryDragIndex];
-    if (primaryItem.locked) return;
+    if (isItemEffectivelyLocked(primaryItem)) return;
     const oldX = primaryItem.x;
     const oldY = primaryItem.y;
 
@@ -1610,7 +1747,7 @@ function moveSinglePointerAction(clientX, clientY) {
     const dy = snapped.y - oldY;
 
     selectedIndices.forEach(idx => {
-      if (!placedItems[idx].locked) {
+      if (!isItemEffectivelyLocked(placedItems[idx])) {
         placedItems[idx].x += dx;
         placedItems[idx].y += dy;
       }
@@ -1629,7 +1766,6 @@ function finishPointerAction() {
     marqueeBox = null;
     drawCanvas();
   } else if (dragMode && dragMode !== 'pan' && dragMode !== 'marquee') {
-    // 若拖曳前後狀態確實有改變，寫入復原紀錄堆疊
     if (dragStartSnapshot && dragStartSnapshot !== createHistorySnapshot()) {
       recordHistory(dragStartSnapshot);
     }
@@ -1704,11 +1840,9 @@ container.addEventListener('touchend', (e) => {
   }
 });
 
-// 鍵盤快捷鍵監聽：支援 Ctrl+Z 復原、Ctrl+Y 重做、Delete 刪除、方向鍵微調、R 旋轉
 window.addEventListener('keydown', (e) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
 
-  // Ctrl+Z 復原 / Ctrl+Y 或 Ctrl+Shift+Z 重做
   if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
     e.preventDefault();
     if (e.shiftKey) redoAction();
@@ -1732,25 +1866,25 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
     recordHistory();
-    selectedIndices.forEach(idx => { if (!placedItems[idx].locked) placedItems[idx].y -= 1; });
+    selectedIndices.forEach(idx => { if (!isItemEffectivelyLocked(placedItems[idx])) placedItems[idx].y -= 1; });
     drawCanvas();
     triggerSave();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
     recordHistory();
-    selectedIndices.forEach(idx => { if (!placedItems[idx].locked) placedItems[idx].y += 1; });
+    selectedIndices.forEach(idx => { if (!isItemEffectivelyLocked(placedItems[idx])) placedItems[idx].y += 1; });
     drawCanvas();
     triggerSave();
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
     recordHistory();
-    selectedIndices.forEach(idx => { if (!placedItems[idx].locked) placedItems[idx].x -= 1; });
+    selectedIndices.forEach(idx => { if (!isItemEffectivelyLocked(placedItems[idx])) placedItems[idx].x -= 1; });
     drawCanvas();
     triggerSave();
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
     recordHistory();
-    selectedIndices.forEach(idx => { if (!placedItems[idx].locked) placedItems[idx].x += 1; });
+    selectedIndices.forEach(idx => { if (!isItemEffectivelyLocked(placedItems[idx])) placedItems[idx].x += 1; });
     drawCanvas();
     triggerSave();
   } else if (e.key === 'r' || e.key === 'R') {
@@ -1763,7 +1897,7 @@ function rotateSelected(deg) {
   if (selectedIndices.length === 0) return;
   recordHistory();
   selectedIndices.forEach(idx => {
-    if (!placedItems[idx].locked) {
+    if (!isItemEffectivelyLocked(placedItems[idx])) {
       placedItems[idx].angle = (placedItems[idx].angle + deg) % 360;
     }
   });
@@ -1777,7 +1911,7 @@ function resizeSelectedByGrid(deltaGrid) {
   const realCm = Math.max(1, parseFloat(document.getElementById('realCellCm').value) || 60);
   selectedIndices.forEach(idx => {
     const it = placedItems[idx];
-    if (it.locked) return;
+    if (isItemEffectivelyLocked(it)) return;
     it.cmL = Math.max(10, it.cmL + deltaGrid * realCm);
     if (it.shape === 'circle') it.cmW = it.cmL;
   });
@@ -1788,16 +1922,18 @@ function resizeSelectedByGrid(deltaGrid) {
 function duplicateSelected() {
   if (selectedIndices.length === 0) return;
   recordHistory();
-  const m = getMetrics();
+  const activeG = getActiveGrid();
+  const m = getMetrics(activeG);
   const shift = document.getElementById('snapMode').value !== 'none' ? m.cellW : 25;
 
   const newIndices = [];
   selectedIndices.forEach(idx => {
     const orig = placedItems[idx];
-    placedItems.push({ ...orig, x: orig.x + shift, y: orig.y + shift, locked: false });
+    placedItems.push({ ...orig, layerId: activeG.id, x: orig.x + shift, y: orig.y + shift, locked: false });
     newIndices.push(placedItems.length - 1);
   });
   selectedIndices = newIndices;
+  syncGridControlsUI();
   updateUI();
   triggerSave();
 }
@@ -1806,10 +1942,11 @@ function deleteSelected() {
   if (selectedIndices.length === 0) return;
   recordHistory();
   const unlockedSorted = selectedIndices
-    .filter(idx => !placedItems[idx].locked)
+    .filter(idx => !isItemEffectivelyLocked(placedItems[idx]))
     .sort((a, b) => b - a);
   unlockedSorted.forEach(idx => placedItems.splice(idx, 1));
   selectedIndices = [];
+  syncGridControlsUI();
   updateUI();
   triggerSave();
 }
