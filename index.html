@@ -3,12 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>平面圖燈具配置工具 (底部快捷置前置中置後版)</title>
+<title>平面圖燈具配置工具 (GitHub 雲端自動同步版)</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; height: 100vh; background: #1e1e1e; color: #fff; overflow: hidden; }
   
-  /* 頂部工具列 */
   header { background: #2c2c2c; padding: 7px 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #444; flex-wrap: wrap; gap: 6px; z-index: 200; }
   .btn { background: #4a90e2; color: white; border: none; padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 13px; font-weight: bold; }
   .btn:active { opacity: 0.8; }
@@ -21,16 +20,14 @@
   .btn-align:hover { background: #4c566a; }
 
   .save-status { font-size: 12px; color: #7fff7f; background: rgba(40, 167, 69, 0.2); border: 1px solid #28a745; padding: 3px 8px; border-radius: 12px; }
+  .save-status.syncing { color: #ffd700; border-color: #ffd700; background: rgba(255, 215, 0, 0.15); }
+  .save-status.error { color: #ff6b6b; border-color: #dc3545; background: rgba(220, 53, 69, 0.2); }
 
-  /* 主工作區 */
   .workspace { display: flex; flex: 1; overflow: hidden; position: relative; }
-  
-  /* 左側畫布區 */
   .canvas-container { flex: 1; position: relative; background: #121212; overflow: hidden; touch-action: none; cursor: grab; }
   .canvas-container:active { cursor: grabbing; }
   canvas { background: #fff; box-shadow: 0 0 25px rgba(0,0,0,0.85); position: absolute; top: 0; left: 0; transform-origin: 0 0; }
   
-  /* 底部浮動控制列 */
   .floating-controls {
     position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%);
     background: rgba(30, 30, 34, 0.96); padding: 9px 14px; border-radius: 10px;
@@ -39,17 +36,13 @@
   }
   .divider-v { width: 1px; height: 20px; background: #555; margin: 0 2px; }
 
-  /* 右側工具列 */
   .sidebar {
     width: 325px; background: #252526; border-left: 1px solid #444;
     display: flex; flex-direction: column; overflow: hidden; z-index: 150;
     transition: width 0.2s ease, opacity 0.2s ease;
   }
-  .sidebar.collapsed {
-    width: 0; border-left: none; opacity: 0; pointer-events: none;
-  }
+  .sidebar.collapsed { width: 0; border-left: none; opacity: 0; pointer-events: none; }
 
-  /* 頂部分頁切換列 (Tabs) */
   .tab-bar { display: flex; background: #1c1c1c; border-bottom: 1px solid #444; flex-shrink: 0; }
   .tab-btn {
     flex: 1; background: transparent; color: #aaa; border: none; border-bottom: 3px solid transparent;
@@ -58,7 +51,6 @@
   .tab-btn:hover { color: #fff; background: #2a2a2a; }
   .tab-btn.active { color: #ffd700; border-bottom-color: #ffd700; background: #252526; }
 
-  /* 分頁內容區 */
   .tab-content { flex: 1; overflow-y: auto; padding: 10px; display: none; flex-direction: column; gap: 10px; }
   .tab-content.active { display: flex; }
 
@@ -103,6 +95,19 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.5);
   }
 
+  /* GitHub 設定彈出視窗 */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9000;
+    display: none; justify-content: center; align-items: center; padding: 15px;
+  }
+  .modal-card {
+    background: #252526; border: 1px solid #666; border-radius: 10px; width: 100%; max-width: 420px;
+    padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+  }
+  .modal-card input[type="text"], .modal-card input[type="password"] {
+    width: 100%; padding: 8px; font-size: 13px; background: #1e1e1e; border: 1px solid #555; color: #fff; border-radius: 5px;
+  }
+
   input[type="text"], input[type="number"], select { background: #1e1e1e; border: 1px solid #555; color: #fff; padding: 4px 6px; border-radius: 4px; font-size: 13px; user-select: text; -webkit-user-select: text; }
   input[type="color"] { border: none; width: 38px; height: 24px; background: none; cursor: pointer; }
   input[type="checkbox"] { width: 16px; height: 16px; accent-color: #28a745; cursor: pointer; }
@@ -115,10 +120,42 @@
 
 <div id="touchGhost">放置燈具</div>
 
+<!-- GitHub 雲端同步設定視窗 -->
+<div class="modal-backdrop" id="ghModal">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #444; padding-bottom:8px;">
+      <strong style="font-size:15px; color:#ffd700;">☁️ GitHub 雲端自動存檔設定</strong>
+      <button class="btn btn-gray" style="padding:3px 8px;" onclick="closeGhModal()">✕</button>
+    </div>
+    <div style="font-size:12px; color:#ccc; line-height:1.5;">
+      設定完成後，系統會自動將平面圖、網格與燈具配置存成 <code>data.json</code> 到您的 GitHub 儲存庫，手機與電腦打開網址即可自動同步。
+    </div>
+    <div>
+      <div style="font-size:12px; margin-bottom:4px; color:#aaa;">GitHub 帳號 (Owner)：</div>
+      <input type="text" id="ghOwner" placeholder="例如: lb13621">
+    </div>
+    <div>
+      <div style="font-size:12px; margin-bottom:4px; color:#aaa;">儲存庫名稱 (Repository)：</div>
+      <input type="text" id="ghRepo" placeholder="例如: light-planner">
+    </div>
+    <div>
+      <div style="font-size:12px; margin-bottom:4px; color:#aaa;">Personal Access Token (需具備 Contents 讀寫權限)：</div>
+      <input type="password" id="ghToken" placeholder="github_pat_...">
+    </div>
+    <label style="display:flex; align-items:center; gap:6px; font-size:13px; color:#7fff7f; cursor:pointer;">
+      <input type="checkbox" id="ghAutoSync" checked> 每次排燈變更時自動上傳至 GitHub
+    </label>
+    <div style="display:flex; gap:8px; margin-top:4px;">
+      <button class="btn btn-green" style="flex:1; padding:8px;" onclick="saveGhConfigAndSync()">💾 儲存設定並立即同步</button>
+      <button class="btn" style="padding:8px;" onclick="pullFromGitHub(true)">📥 強制從雲端下載</button>
+    </div>
+  </div>
+</div>
+
 <header>
   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
     <strong>💡 平面圖排燈器</strong>
-    <span class="save-status" id="saveStatus">✓ 已自動儲存</span>
+    <span class="save-status" id="saveStatus">✓ 本機已儲存</span>
     <input type="file" id="bgUpload" accept="image/*" style="display:none;">
     <button class="btn" onclick="document.getElementById('bgUpload').click()">📂 匯入平面圖</button>
     <button class="btn btn-gray" onclick="zoomByStep(0.15)">🔍+</button>
@@ -126,23 +163,21 @@
     <button class="btn btn-gray" onclick="resetViewTransform()" title="將平面圖重置回畫面中央">🎯 重置視角</button>
   </div>
   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-    <button class="btn btn-purple" onclick="copySyncCode()" title="複製進度代碼，可直接貼給另一台裝置">📋 複製代碼</button>
-    <button class="btn btn-gray" onclick="pasteSyncCode()" title="貼上從另一台裝置複製的代碼">📥 貼上載入</button>
-    <button class="btn btn-orange" onclick="saveJSON()">💾 存檔</button>
+    <button class="btn btn-purple" onclick="openGhModal()">☁️ GitHub 同步設定</button>
+    <button class="btn" style="background:#2980b9;" onclick="pushToGitHub(true)" title="手動立即儲存至 GitHub">☁️ 立即存至雲端</button>
+    <button class="btn btn-orange" onclick="saveJSON()">💾 匯出檔</button>
     <input type="file" id="jsonUpload" accept=".json" style="display:none;">
     <button class="btn btn-gray" onclick="document.getElementById('jsonUpload').click()">📂 讀檔</button>
     <button class="btn btn-green" onclick="exportImage()">🖼️ 匯出圖片</button>
-    <button class="btn btn-red" onclick="clearAllMemory()" title="清除本機暫存並重新開始">🗑️ 清空</button>
+    <button class="btn btn-red" onclick="clearAllMemory()" title="清除暫存並重新開始">🗑️ 清空</button>
     <button class="btn" id="toggleSidebarBtn" style="background:#009688;" onclick="toggleSidebar()">▶ 收合面板</button>
   </div>
 </header>
 
 <div class="workspace">
-  <!-- 左側畫布視窗 -->
   <div class="canvas-container" id="canvasContainer">
     <canvas id="planCanvas" width="850" height="700"></canvas>
     
-    <!-- 選取物件時的快速控制列 (新增直接切換置前/置中/置後按鈕) -->
     <div class="floating-controls" id="floatingControls">
       <span id="selectedLabel" style="font-size:13px; color:#ffd700; font-weight:bold;">已選取</span>
       <div class="divider-v"></div>
@@ -159,7 +194,6 @@
     </div>
   </div>
 
-  <!-- 右側工具列 -->
   <div class="sidebar" id="rightSidebar">
     <div class="tab-bar">
       <button class="tab-btn active" id="tabBtn_grid" onclick="switchTab('grid')">📐 網格與底圖</button>
@@ -180,7 +214,7 @@
           </label>
           <div style="display:flex; align-items:center; gap:4px;">
             <span style="font-size:12px;">1格實際 =</span>
-            <input type="number" id="realCellCm" value="60" style="width:52px; text-align:center;" oninput="updateScaleDisplay(); renderPalette(); autoSaveToLocal();">
+            <input type="number" id="realCellCm" value="60" style="width:52px; text-align:center;" oninput="updateScaleDisplay(); renderPalette(); triggerSave();">
             <span style="font-size:12px;">cm</span>
           </div>
         </div>
@@ -313,18 +347,15 @@
           <button class="btn btn-gray" id="creatorCancelBtn" style="display:none; padding:8px;" onclick="cancelEditPalette()">取消</button>
         </div>
       </div>
-
-      <div style="font-size:12px; color:#aaa; background:#252526; padding:8px; border-radius:6px; border:1px solid #444; line-height:1.5;">
-        💡 <strong>操作提示：</strong>
-        <br>• 按「生成並加入清單」後會自動切換回「💡 排燈與素材」分頁供您拖曳。
-        <br>• 若想修改現有燈具的顏色或長度，在素材清單點擊該項目的 <strong>✎</strong> 按鈕即可進入修改模式。
-      </div>
     </div>
   </div>
 </div>
 
 <script>
 const STORAGE_KEY = 'light_planner_autosave_v1';
+const GH_CONFIG_KEY = 'light_planner_gh_config_v1';
+const DATA_FILE_PATH = 'data.json';
+
 const container = document.getElementById('canvasContainer');
 const canvas = document.getElementById('planCanvas');
 const ctx = canvas.getContext('2d');
@@ -367,6 +398,197 @@ let isPinching = false;
 let initialPinchDist = 0;
 let initialPinchScale = 1.0;
 let lastPinchMidX = 0, lastPinchMidY = 0;
+
+// GitHub 同步設定與防抖動計時器
+let ghConfig = { owner: '', repo: '', token: '', autoSync: true };
+let syncDebounceTimer = null;
+
+function setStatusBadge(text, type = 'ok') {
+  const badge = document.getElementById('saveStatus');
+  badge.innerText = text;
+  badge.className = 'save-status' + (type === 'syncing' ? ' syncing' : (type === 'error' ? ' error' : ''));
+}
+
+function loadGhConfig() {
+  try {
+    const raw = localStorage.getItem(GH_CONFIG_KEY);
+    if (raw) {
+      ghConfig = { ...ghConfig, ...JSON.parse(raw) };
+    } else {
+      // 自動從網址列推測 GitHub 帳號與儲存庫名稱 (例如 lb13621.github.io/light-planner)
+      const host = window.location.hostname;
+      if (host.endsWith('.github.io')) {
+        ghConfig.owner = host.split('.')[0];
+        const pathParts = window.location.pathname.split('/').filter(Boolean);
+        if (pathParts.length > 0) ghConfig.repo = pathParts[0];
+      }
+    }
+  } catch (e) {}
+}
+
+function openGhModal() {
+  document.getElementById('ghOwner').value = ghConfig.owner || '';
+  document.getElementById('ghRepo').value = ghConfig.repo || '';
+  document.getElementById('ghToken').value = ghConfig.token || '';
+  document.getElementById('ghAutoSync').checked = ghConfig.autoSync !== false;
+  document.getElementById('ghModal').style.display = 'flex';
+}
+
+function closeGhModal() {
+  document.getElementById('ghModal').style.display = 'none';
+}
+
+function saveGhConfigAndSync() {
+  ghConfig.owner = document.getElementById('ghOwner').value.trim();
+  ghConfig.repo = document.getElementById('ghRepo').value.trim();
+  ghConfig.token = document.getElementById('ghToken').value.trim();
+  ghConfig.autoSync = document.getElementById('ghAutoSync').checked;
+  localStorage.setItem(GH_CONFIG_KEY, JSON.stringify(ghConfig));
+  closeGhModal();
+  pushToGitHub(true);
+}
+
+// 取得目前完整狀態物件 (壓縮底圖以確保能順利存入 GitHub JSON)
+function buildCurrentStatePayload() {
+  return {
+    updatedAt: Date.now(),
+    gridBox,
+    realCellCm: document.getElementById('realCellCm').value,
+    bgResolutionScale: document.getElementById('bgResolutionScale').value,
+    bgOpacity: document.getElementById('bgOpacity').value,
+    gridOpacity: document.getElementById('gridOpacity').value,
+    paletteItems,
+    placedItems,
+    bgImageDataURL
+  };
+}
+
+// UTF-8 安全 Base64 編解碼
+function utf8ToBase64(str) {
+  return btoa(unescape(encodeURIComponent(str)));
+}
+function base64ToUtf8(b64) {
+  return decodeURIComponent(escape(atob(b64.replace(/\s/g, ''))));
+}
+
+// 推送存檔至 GitHub data.json
+async function pushToGitHub(manual = false) {
+  if (!ghConfig.owner || !ghConfig.repo || !ghConfig.token) {
+    if (manual) openGhModal();
+    return;
+  }
+
+  setStatusBadge('⏳ 同步至 GitHub 中...', 'syncing');
+  const apiUrl = `https://api.github.com/repos/${ghConfig.owner}/${ghConfig.repo}/contents/${DATA_FILE_PATH}`;
+  const headers = {
+    'Authorization': `Bearer ${ghConfig.token}`,
+    'Accept': 'application/vnd.github+json',
+    'Content-Type': 'application/json'
+  };
+
+  try {
+    // 1. 先查詢 data.json 目前的 sha (若檔案已存在則更新需要 sha)
+    let sha = null;
+    const getRes = await fetch(apiUrl + '?t=' + Date.now(), { headers });
+    if (getRes.ok) {
+      const fileInfo = await getRes.json();
+      sha = fileInfo.sha;
+    }
+
+    // 2. 上傳最新配置
+    const contentStr = JSON.stringify(buildCurrentStatePayload());
+    const body = {
+      message: 'Auto-save light planner layout',
+      content: utf8ToBase64(contentStr)
+    };
+    if (sha) body.sha = sha;
+
+    const putRes = await fetch(apiUrl, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(body)
+    });
+
+    if (putRes.ok) {
+      setStatusBadge('☁️ 已自動同步至 GitHub', 'ok');
+    } else {
+      const errData = await putRes.json();
+      setStatusBadge('❌ 雲端同步失敗 (請檢查 Token)', 'error');
+      if (manual) alert('GitHub 同步失敗：' + (errData.message || '請確認 Token 具備 Contents Read & Write 權限'));
+    }
+  } catch (e) {
+    setStatusBadge('❌ 網路連線異常', 'error');
+    if (manual) alert('無法連線至 GitHub API，請檢查網路狀態。');
+  }
+}
+
+// 從 GitHub 讀取最新 data.json (公開儲存庫免 Token 也能讀，有 Token 則走 API 避免快取延遲)
+async function pullFromGitHub(manual = false) {
+  if (!ghConfig.owner || !ghConfig.repo) return;
+  try {
+    let data = null;
+    if (ghConfig.token) {
+      const apiUrl = `https://api.github.com/repos/${ghConfig.owner}/${ghConfig.repo}/contents/${DATA_FILE_PATH}?t=${Date.now()}`;
+      const res = await fetch(apiUrl, {
+        headers: {
+          'Authorization': `Bearer ${ghConfig.token}`,
+          'Accept': 'application/vnd.github+json'
+        }
+      });
+      if (res.ok) {
+        const fileInfo = await res.json();
+        data = JSON.parse(base64ToUtf8(fileInfo.content));
+      }
+    } else {
+      // 未設定 Token 的裝置（例如剛打開的手機），嘗試直接讀取同網域下的 data.json
+      const res = await fetch(`${DATA_FILE_PATH}?t=${Date.now()}`);
+      if (res.ok) {
+        data = await res.json();
+      }
+    }
+
+    if (data) {
+      const localRaw = localStorage.getItem(STORAGE_KEY);
+      const localData = localRaw ? JSON.parse(localRaw) : null;
+      // 若手動下載，或雲端版本比本機新，則套用雲端資料
+      if (manual || !localData || (data.updatedAt && data.updatedAt > (localData.updatedAt || 0))) {
+        applyLoadedData(data);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        selectedIndices = [];
+        renderPalette();
+        updateScaleDisplay();
+        updateUI();
+        setStatusBadge('☁️ 已載入 GitHub 最新存檔', 'ok');
+        if (manual) alert('✅ 已從 GitHub 載入最新進度！');
+      }
+    } else if (manual) {
+      alert('雲端尚未建立 data.json 存檔，請先在有進度的裝置按「☁️ 立即存至雲端」。');
+    }
+  } catch (e) {
+    if (manual) alert('讀取雲端存檔失敗：' + e.message);
+  }
+}
+
+// 統一觸發儲存：立即存本機 + 延遲 1.5 秒自動上傳 GitHub (避免拖曳過程頻繁發送請求)
+function triggerSave() {
+  const payload = buildCurrentStatePayload();
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch (e) {
+    const lite = { ...payload, bgImageDataURL: null };
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(lite)); } catch (err) {}
+  }
+
+  if (ghConfig.token && ghConfig.autoSync) {
+    setStatusBadge('⏳ 準備同步至雲端...', 'syncing');
+    clearTimeout(syncDebounceTimer);
+    syncDebounceTimer = setTimeout(() => {
+      pushToGitHub(false);
+    }, 1500);
+  } else {
+    setStatusBadge('✓ 本機已儲存', 'ok');
+  }
+}
 
 function switchTab(tabName) {
   ['grid', 'place', 'create'].forEach(t => {
@@ -439,39 +661,7 @@ function updateOpacityDisplay() {
   document.getElementById('bgOpacityVal').innerText = document.getElementById('bgOpacity').value + '%';
   document.getElementById('gridOpacityVal').innerText = document.getElementById('gridOpacity').value + '%';
   drawCanvas();
-  autoSaveToLocal();
-}
-
-function autoSaveToLocal() {
-  try {
-    const state = {
-      gridBox,
-      realCellCm: document.getElementById('realCellCm').value,
-      bgResolutionScale: document.getElementById('bgResolutionScale').value,
-      bgOpacity: document.getElementById('bgOpacity').value,
-      gridOpacity: document.getElementById('gridOpacity').value,
-      paletteItems,
-      placedItems,
-      bgImageDataURL
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    const badge = document.getElementById('saveStatus');
-    badge.innerText = '✓ 已自動儲存';
-    badge.style.color = '#7fff7f';
-  } catch (e) {
-    try {
-      const liteState = {
-        gridBox,
-        realCellCm: document.getElementById('realCellCm').value,
-        bgOpacity: document.getElementById('bgOpacity').value,
-        gridOpacity: document.getElementById('gridOpacity').value,
-        paletteItems,
-        placedItems
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(liteState));
-      document.getElementById('saveStatus').innerText = '✓ 已儲存配置';
-    } catch (err) {}
-  }
+  triggerSave();
 }
 
 function loadFromLocal() {
@@ -510,14 +700,14 @@ function applyLoadedData(data) {
     const img = new Image();
     img.onload = () => {
       bgImage = img;
-      resizeBackgroundImage(false);
+      resizeBackgroundImage(false, false);
     };
     img.src = bgImageDataURL;
   }
 }
 
 function clearAllMemory() {
-  if (!confirm('確定要清空目前所有燈具配置與本機暫存嗎？')) return;
+  if (!confirm('確定要清空目前所有燈具配置嗎？')) return;
   localStorage.removeItem(STORAGE_KEY);
   placedItems = [];
   selectedIndices = [];
@@ -527,40 +717,7 @@ function clearAllMemory() {
   updateLockBtnUI();
   switchTab('grid');
   updateUI();
-}
-
-function copySyncCode() {
-  const payload = {
-    gridBox,
-    realCellCm: document.getElementById('realCellCm').value,
-    bgOpacity: document.getElementById('bgOpacity').value,
-    gridOpacity: document.getElementById('gridOpacity').value,
-    paletteItems,
-    placedItems
-  };
-  const code = btoa(encodeURIComponent(JSON.stringify(payload)));
-  navigator.clipboard.writeText(code).then(() => {
-    alert('✅ 已複製「進度代碼」！\n您可以透過 LINE 貼給自己，在另一台電腦或平板開啟網頁後點「📥 貼上載入」即可同步進度。');
-  }).catch(() => {
-    prompt('請全選並複製下方進度代碼：', code);
-  });
-}
-
-function pasteSyncCode() {
-  const code = prompt('請貼上從另一台裝置複製的「進度代碼」：');
-  if (!code) return;
-  try {
-    const data = JSON.parse(decodeURIComponent(atob(code.trim())));
-    applyLoadedData(data);
-    selectedIndices = [];
-    renderPalette();
-    updateScaleDisplay();
-    updateUI();
-    autoSaveToLocal();
-    alert('✅ 進度載入成功！');
-  } catch (e) {
-    alert('❌ 代碼格式不正確，請確認有完整複製。');
-  }
+  triggerSave();
 }
 
 function getMetrics() {
@@ -601,7 +758,7 @@ function updateLockBtnUI() {
 function toggleGridLock() {
   gridBox.locked = !gridBox.locked;
   updateLockBtnUI();
-  autoSaveToLocal();
+  triggerSave();
   drawCanvas();
 }
 
@@ -611,17 +768,16 @@ function adjustGridCount(type, delta) {
   document.getElementById('gridCols').value = gridBox.cols;
   document.getElementById('gridRows').value = gridBox.rows;
   updateScaleDisplay();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function updateGridFromInput() {
   gridBox.cols = Math.max(1, parseInt(document.getElementById('gridCols').value) || 10);
   gridBox.rows = Math.max(1, parseInt(document.getElementById('gridRows').value) || 10);
   updateScaleDisplay();
-  autoSaveToLocal();
+  triggerSave();
 }
 
-// 智慧磁吸計算 (支援傳入指定 overrideAlign: 'start' | 'center' | 'end'，與 overrideAutoRot)
 function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   const mode = document.getElementById('snapMode').value;
   if (mode === 'none' && overrideAlign === null) return { x, y, snappedAngle: null };
@@ -692,22 +848,17 @@ function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   return { x, y, snappedAngle: null };
 }
 
-// 底部控制列直接點擊「⏮️ 置前 / ⏺️ 置中 / ⏭️ 置後」
 function snapSelectedAlign(alignType) {
   if (selectedIndices.length === 0) return;
-  // 同步更新右側選單，方便後續拖曳延續此設定
   document.getElementById('alignInCell').value = alignType;
-
   selectedIndices.forEach(idx => {
     const it = placedItems[idx];
-    // 傳入 forceAutoRot = false 保持燈具原本已經設定好的水平或垂直方向，僅調整前/中/後位置
     const snapped = applySnap(it.x, it.y, it, alignType, false);
     it.x = snapped.x;
     it.y = snapped.y;
   });
-
   updateUI();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function startEditPaletteItem(e, idx) {
@@ -753,14 +904,14 @@ function deletePaletteItem(e, idx) {
   else if (editingPaletteIndex > idx) editingPaletteIndex--;
   paletteItems.splice(idx, 1);
   renderPalette();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function resetDefaultPalette() {
   cancelEditPalette();
   paletteItems = JSON.parse(JSON.stringify(DEFAULT_PALETTE));
   renderPalette();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function renderPalette() {
@@ -864,7 +1015,7 @@ function addItemToCanvas(template, rawX, rawY) {
   placedItems.push(newItem);
   selectedIndices = [placedItems.length - 1];
   updateUI();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function submitCustomItem() {
@@ -903,36 +1054,50 @@ function submitCustomItem() {
     cancelEditPalette();
     switchTab('place');
     updateUI();
-    autoSaveToLocal();
+    triggerSave();
   } else {
     paletteItems.push({ id: 'c_' + Date.now(), name, shape, color, cmL: lenCm, cmW: widCm });
     document.getElementById('newName').value = '';
     renderPalette();
     switchTab('place');
-    autoSaveToLocal();
+    triggerSave();
   }
 }
 
+// 匯入平面圖時適度壓縮至 1200px 內並轉為 JPEG/PNG，確保 JSON 檔案輕量化且可秒速同步至 GitHub
 document.getElementById('bgUpload').addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (event) => {
-    bgImageDataURL = event.target.result;
     const img = new Image();
     img.onload = () => {
-      bgImage = img;
-      resizeBackgroundImage(true);
-      resetViewTransform();
-      switchTab('grid');
-      autoSaveToLocal();
+      const tempCanvas = document.createElement('canvas');
+      const maxDim = 1200;
+      const ratio = Math.max(img.width, img.height) > maxDim ? maxDim / Math.max(img.width, img.height) : 1;
+      tempCanvas.width = Math.round(img.width * ratio);
+      tempCanvas.height = Math.round(img.height * ratio);
+      const tCtx = tempCanvas.getContext('2d');
+      tCtx.fillStyle = '#ffffff';
+      tCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+      tCtx.drawImage(img, 0, 0, tempCanvas.width, tempCanvas.height);
+
+      bgImageDataURL = tempCanvas.toDataURL('image/jpeg', 0.85);
+      const compressedImg = new Image();
+      compressedImg.onload = () => {
+        bgImage = compressedImg;
+        resizeBackgroundImage(true, true);
+        resetViewTransform();
+        switchTab('grid');
+      };
+      compressedImg.src = bgImageDataURL;
     };
-    img.src = bgImageDataURL;
+    img.src = event.target.result;
   };
   reader.readAsDataURL(file);
 });
 
-function resizeBackgroundImage(resetGrid = false) {
+function resizeBackgroundImage(resetGrid = false, shouldSave = true) {
   if (!bgImage) return;
   const userRatio = parseFloat(document.getElementById('bgResolutionScale').value) || 1.0;
   const baseMaxW = 950;
@@ -947,7 +1112,7 @@ function resizeBackgroundImage(resetGrid = false) {
     gridBox.h = Math.round(canvas.height * 0.56);
   }
   updateScaleDisplay();
-  autoSaveToLocal();
+  if (shouldSave) triggerSave();
 }
 
 function drawGridOverlay() {
@@ -1224,7 +1389,7 @@ window.addEventListener('mouseup', () => {
     marqueeBox = null;
     drawCanvas();
   } else if (dragMode && dragMode !== 'pan') {
-    autoSaveToLocal();
+    triggerSave();
   }
   dragMode = null;
   primaryDragIndex = -1;
@@ -1277,7 +1442,7 @@ container.addEventListener('touchmove', (e) => {
 container.addEventListener('touchend', (e) => {
   if (e.touches.length < 2) isPinching = false;
   if (e.touches.length === 0) {
-    if (dragMode && dragMode !== 'pan') autoSaveToLocal();
+    if (dragMode && dragMode !== 'pan') triggerSave();
     dragMode = null;
     primaryDragIndex = -1;
   }
@@ -1297,22 +1462,22 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     selectedIndices.forEach(idx => placedItems[idx].y -= 1);
     drawCanvas();
-    autoSaveToLocal();
+    triggerSave();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
     selectedIndices.forEach(idx => placedItems[idx].y += 1);
     drawCanvas();
-    autoSaveToLocal();
+    triggerSave();
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
     selectedIndices.forEach(idx => placedItems[idx].x -= 1);
     drawCanvas();
-    autoSaveToLocal();
+    triggerSave();
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
     selectedIndices.forEach(idx => placedItems[idx].x += 1);
     drawCanvas();
-    autoSaveToLocal();
+    triggerSave();
   } else if (e.key === 'r' || e.key === 'R') {
     e.preventDefault();
     rotateSelected(90);
@@ -1325,7 +1490,7 @@ function rotateSelected(deg) {
     placedItems[idx].angle = (placedItems[idx].angle + deg) % 360;
   });
   updateUI();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function resizeSelectedByGrid(deltaGrid) {
@@ -1337,7 +1502,7 @@ function resizeSelectedByGrid(deltaGrid) {
     if (it.shape === 'circle') it.cmW = it.cmL;
   });
   updateUI();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function duplicateSelected() {
@@ -1353,7 +1518,7 @@ function duplicateSelected() {
   });
   selectedIndices = newIndices;
   updateUI();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function deleteSelected() {
@@ -1362,7 +1527,7 @@ function deleteSelected() {
   sorted.forEach(idx => placedItems.splice(idx, 1));
   selectedIndices = [];
   updateUI();
-  autoSaveToLocal();
+  triggerSave();
 }
 
 function updateUI() {
@@ -1410,10 +1575,7 @@ function exportImage() {
 }
 
 function saveJSON() {
-  const realCellCm = document.getElementById('realCellCm').value;
-  const bgOpacity = document.getElementById('bgOpacity').value;
-  const gridOpacity = document.getElementById('gridOpacity').value;
-  const data = JSON.stringify({ gridBox, realCellCm, bgOpacity, gridOpacity, paletteItems, placedItems });
+  const data = JSON.stringify(buildCurrentStatePayload());
   const blob = new Blob([data], { type: 'application/json' });
   const link = document.createElement('a');
   link.download = '燈具配置存檔.json';
@@ -1432,16 +1594,19 @@ document.getElementById('jsonUpload').addEventListener('change', (e) => {
     renderPalette();
     updateScaleDisplay();
     updateUI();
-    autoSaveToLocal();
+    triggerSave();
   };
   reader.readAsText(file);
 });
 
+// 初始化流程：載入 GitHub 設定 -> 載入本機快取 -> 嘗試從 GitHub 拉取最新雲端存檔
+loadGhConfig();
 loadFromLocal();
 renderPalette();
 updateScaleDisplay();
 updateUI();
 applyCanvasTransform();
+pullFromGitHub(false);
 </script>
 </body>
 </html>
