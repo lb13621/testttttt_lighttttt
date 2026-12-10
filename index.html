@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>平面圖燈具配置工具 (GitHub 雲端自動同步版)</title>
+<title>平面圖燈具配置工具 (多組網格 + 復原Ctrl+Z + 雲端同步版)</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; height: 100vh; background: #1e1e1e; color: #fff; overflow: hidden; }
@@ -11,6 +11,7 @@
   header { background: #2c2c2c; padding: 7px 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #444; flex-wrap: wrap; gap: 6px; z-index: 200; }
   .btn { background: #4a90e2; color: white; border: none; padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 13px; font-weight: bold; }
   .btn:active { opacity: 0.8; }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
   .btn-green { background: #28a745; }
   .btn-orange { background: #e67e22; }
   .btn-purple { background: #8e44ad; }
@@ -37,7 +38,7 @@
   .divider-v { width: 1px; height: 20px; background: #555; margin: 0 2px; }
 
   .sidebar {
-    width: 325px; background: #252526; border-left: 1px solid #444;
+    width: 335px; background: #252526; border-left: 1px solid #444;
     display: flex; flex-direction: column; overflow: hidden; z-index: 150;
     transition: width 0.2s ease, opacity 0.2s ease;
   }
@@ -71,18 +72,21 @@
 
   .palette-list { display: flex; flex-direction: column; gap: 6px; }
   .palette-item {
-    background: #333; border: 1px solid #555; border-radius: 6px; padding: 8px 9px;
-    display: flex; align-items: center; gap: 7px; cursor: grab; touch-action: none;
+    background: #333; border: 1px solid #555; border-radius: 6px; padding: 8px 8px;
+    display: flex; align-items: center; gap: 6px; cursor: grab; touch-action: none;
   }
   .palette-item.being-edited { border: 1.5px solid #ffd700; background: #3d3929; }
+  .palette-item.group-locked { border-color: #28a745; background: #28332b; }
   .palette-item:active { background: #4a4a4a; border-color: #ffd700; }
-  .preview-box { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .preview-box { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   
   .icon-btn {
     background: #444; border: 1px solid #666; border-radius: 4px;
     width: 24px; height: 24px; font-size: 12px; font-weight: bold; cursor: pointer;
     display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
+  .lock-palette-btn { color: #ccc; }
+  .lock-palette-btn.is-locked { background: #28a745; color: #fff; border-color: #28a745; }
   .edit-palette-btn { color: #8ad0ff; }
   .edit-palette-btn:hover { background: #4a90e2; color: #fff; border-color: #4a90e2; }
   .del-palette-btn { color: #ff6b6b; }
@@ -95,7 +99,6 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.5);
   }
 
-  /* GitHub 設定彈出視窗 */
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9000;
     display: none; justify-content: center; align-items: center; padding: 15px;
@@ -128,7 +131,7 @@
       <button class="btn btn-gray" style="padding:3px 8px;" onclick="closeGhModal()">✕</button>
     </div>
     <div style="font-size:12px; color:#ccc; line-height:1.5;">
-      設定完成後，系統會自動將平面圖、網格與燈具配置存成 <code>data.json</code> 到您的 GitHub 儲存庫，手機與電腦打開網址即可自動同步。
+      設定完成後，系統會自動將平面圖、多組網格與燈具配置存成 <code>data.json</code> 到您的 GitHub 儲存庫，手機與電腦打開網址即可自動同步。
     </div>
     <div>
       <div style="font-size:12px; margin-bottom:4px; color:#aaa;">GitHub 帳號 (Owner)：</div>
@@ -153,16 +156,19 @@
 </div>
 
 <header>
-  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+  <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
     <strong>💡 平面圖排燈器</strong>
     <span class="save-status" id="saveStatus">✓ 本機已儲存</span>
     <input type="file" id="bgUpload" accept="image/*" style="display:none;">
     <button class="btn" onclick="document.getElementById('bgUpload').click()">📂 匯入平面圖</button>
+    <!-- 新增：復原與重做按鈕 -->
+    <button class="btn btn-gray" id="undoBtn" onclick="undoAction()" title="復原上一步 (Ctrl+Z)" disabled>↩️ 復原</button>
+    <button class="btn btn-gray" id="redoBtn" onclick="redoAction()" title="重做下一步 (Ctrl+Y)" disabled>↪️ 重做</button>
     <button class="btn btn-gray" onclick="zoomByStep(0.15)">🔍+</button>
     <button class="btn btn-gray" onclick="zoomByStep(-0.15)">🔍-</button>
     <button class="btn btn-gray" onclick="resetViewTransform()" title="將平面圖重置回畫面中央">🎯 重置視角</button>
   </div>
-  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+  <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
     <button class="btn btn-purple" onclick="openGhModal()">☁️ GitHub 同步設定</button>
     <button class="btn" style="background:#2980b9;" onclick="pushToGitHub(true)" title="手動立即儲存至 GitHub">☁️ 立即存至雲端</button>
     <button class="btn btn-orange" onclick="saveJSON()">💾 匯出檔</button>
@@ -180,17 +186,17 @@
     
     <div class="floating-controls" id="floatingControls">
       <span id="selectedLabel" style="font-size:13px; color:#ffd700; font-weight:bold;">已選取</span>
-      <div class="divider-v"></div>
-      <button class="btn btn-align" onclick="snapSelectedAlign('start')" title="貼齊目前格子的起點(左/上)">⏮️ 置前</button>
-      <button class="btn btn-align" onclick="snapSelectedAlign('center')" title="對齊目前格子的正中央">⏺️ 置中</button>
-      <button class="btn btn-align" onclick="snapSelectedAlign('end')" title="貼齊目前格子的終點(右/下)">⏭️ 置後</button>
-      <div class="divider-v"></div>
-      <button class="btn" onclick="rotateSelected(90)">🔄 旋轉 90° (R)</button>
-      <button class="btn btn-gray" onclick="rotateSelected(15)">↻ +15°</button>
-      <button class="btn btn-gray" onclick="resizeSelectedByGrid(0.5)">↔ +半格</button>
-      <button class="btn btn-gray" onclick="resizeSelectedByGrid(-0.5)">↔ -半格</button>
-      <button class="btn btn-orange" onclick="duplicateSelected()">📑 複製群組</button>
-      <button class="btn btn-red" onclick="deleteSelected()">🗑️ 刪除</button>
+      <button class="btn btn-green" id="toggleItemLockBtn" onclick="toggleSelectedLock()">🔒 鎖定位置</button>
+      <div class="divider-v" id="alignDivider"></div>
+      <button class="btn btn-align" id="btnAlignStart" onclick="snapSelectedAlign('start')" title="貼齊目前格子的起點(左/上)">⏮️ 置前</button>
+      <button class="btn btn-align" id="btnAlignCenter" onclick="snapSelectedAlign('center')" title="對齊目前格子的正中央">⏺️ 置中</button>
+      <button class="btn btn-align" id="btnAlignEnd" onclick="snapSelectedAlign('end')" title="貼齊目前格子的終點(右/下)">⏭️ 置後</button>
+      <div class="divider-v" id="editDivider"></div>
+      <button class="btn" id="btnRotate90" onclick="rotateSelected(90)">🔄 旋轉 90°</button>
+      <button class="btn btn-gray" id="btnResizePlus" onclick="resizeSelectedByGrid(0.5)">↔ +半格</button>
+      <button class="btn btn-gray" id="btnResizeMinus" onclick="resizeSelectedByGrid(-0.5)">↔ -半格</button>
+      <button class="btn btn-orange" onclick="duplicateSelected()">📑 複製</button>
+      <button class="btn btn-red" id="btnDeleteItem" onclick="deleteSelected()">🗑️ 刪除</button>
     </div>
   </div>
 
@@ -201,16 +207,29 @@
       <button class="tab-btn" id="tabBtn_create" onclick="switchTab('create')">➕ 新增/改素材</button>
     </div>
 
-    <!-- 分頁 1：網格對圖、底圖尺寸與透明度 -->
+    <!-- 分頁 1：多組網格管理、比例尺與透明度 -->
     <div class="tab-content active" id="tab_grid">
-      <div class="section-title" style="margin-top:0;">📐 網格對圖與比例尺</div>
+      <div class="section-title" style="margin-top:0;">
+        <span>📐 多組網格管理與對圖</span>
+        <div style="display:flex; gap:4px;">
+          <button class="btn btn-green" style="padding:2px 7px; font-size:11px;" onclick="addNewGrid()">➕ 新增網格</button>
+          <button class="btn btn-red" id="delGridBtn" style="padding:2px 7px; font-size:11px;" onclick="deleteActiveGrid()">🗑️ 刪除</button>
+        </div>
+      </div>
       <div class="panel-box">
+        <div class="row-between">
+          <span>編輯目標網格：</span>
+          <div style="display:flex; gap:4px; align-items:center;">
+            <select id="activeGridSelect" onchange="switchActiveGrid(parseInt(this.value))" style="width:140px; font-weight:bold; color:#8ad0ff;"></select>
+            <button class="btn btn-gray" style="padding:4px 6px; font-size:12px;" onclick="renameActiveGrid()" title="重新命名此網格">✎</button>
+          </div>
+        </div>
         <button id="lockGridBtn" class="lock-btn unlocked" onclick="toggleGridLock()">
           🔓 未鎖定：拖曳紅框／拉右下角藍點對圖
         </button>
         <div class="row-between">
           <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
-            <input type="checkbox" id="showGrid" checked onchange="drawCanvas()"> 顯示紅線網格
+            <input type="checkbox" id="showGrid" checked onchange="drawCanvas()"> 顯示所有網格線
           </label>
           <div style="display:flex; align-items:center; gap:4px;">
             <span style="font-size:12px;">1格實際 =</span>
@@ -299,8 +318,12 @@
       </div>
 
       <div class="section-title">
-        <span>👉 拖曳燈具至左側 (點 ✎ 可改色)</span>
-        <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="resetDefaultPalette()">還原預設</button>
+        <span>👉 素材庫 (按 🔒 可鎖住同款)</span>
+        <div style="display:flex; gap:4px;">
+          <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="toggleAllPlacedLock(true)" title="鎖定畫布上所有燈具">全鎖</button>
+          <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="toggleAllPlacedLock(false)" title="解鎖畫布上所有燈具">全解鎖</button>
+          <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="resetDefaultPalette()">還原</button>
+        </div>
       </div>
       <div class="palette-list" id="paletteList"></div>
 
@@ -365,21 +388,25 @@ let bgImageDataURL = null;
 
 let viewTransform = { scale: 1.0, panX: 30, panY: 20 };
 
-let gridBox = {
-  x: 65,
-  y: 40,
-  w: 648,
-  h: 504,
-  cols: 18,
-  rows: 14,
-  locked: false
-};
+// 支援多組獨立網格系統
+let grids = [
+  { id: 'g1', name: '主網格 1', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false }
+];
+let activeGridIndex = 0;
+
+function getActiveGrid() {
+  if (!grids || grids.length === 0) {
+    grids = [{ id: 'g1', name: '主網格 1', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false }];
+  }
+  if (activeGridIndex < 0 || activeGridIndex >= grids.length) activeGridIndex = 0;
+  return grids[activeGridIndex];
+}
 
 const DEFAULT_PALETTE = [
-  { id: 'p1', name: '60×60 平板燈', shape: 'rect', color: '#ffeb3b', cmL: 60, cmW: 60 },
-  { id: 'p2', name: '120cm 燈條', shape: 'strip', color: '#ff5722', cmL: 120, cmW: 10 },
-  { id: 'p3', name: '30cm 短燈條', shape: 'strip', color: '#ff9800', cmL: 30, cmW: 10 },
-  { id: 'p4', name: '圓形嵌燈', shape: 'circle', color: '#03a9f4', cmL: 25, cmW: 25 }
+  { id: 'p1', name: '60×60 平板燈', shape: 'rect', color: '#ffeb3b', cmL: 60, cmW: 60, locked: false },
+  { id: 'p2', name: '120cm 燈條', shape: 'strip', color: '#ff5722', cmL: 120, cmW: 10, locked: false },
+  { id: 'p3', name: '30cm 短燈條', shape: 'strip', color: '#ff9800', cmL: 30, cmW: 10, locked: false },
+  { id: 'p4', name: '圓形嵌燈', shape: 'circle', color: '#03a9f4', cmL: 25, cmW: 25, locked: false }
 ];
 
 let paletteItems = JSON.parse(JSON.stringify(DEFAULT_PALETTE));
@@ -399,7 +426,69 @@ let initialPinchDist = 0;
 let initialPinchScale = 1.0;
 let lastPinchMidX = 0, lastPinchMidY = 0;
 
-// GitHub 同步設定與防抖動計時器
+// 復原 (Undo) 與重做 (Redo) 歷史紀錄堆疊
+const MAX_HISTORY = 40;
+let undoStack = [];
+let redoStack = [];
+
+function createHistorySnapshot() {
+  return JSON.stringify({
+    grids,
+    activeGridIndex,
+    paletteItems,
+    placedItems
+  });
+}
+
+function recordHistory(beforeSnapshot = null) {
+  const snap = beforeSnapshot || createHistorySnapshot();
+  if (undoStack.length > 0 && undoStack[undoStack.length - 1] === snap) return;
+  undoStack.push(snap);
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack = [];
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+  const uBtn = document.getElementById('undoBtn');
+  const rBtn = document.getElementById('redoBtn');
+  if (uBtn) uBtn.disabled = undoStack.length === 0;
+  if (rBtn) rBtn.disabled = redoStack.length === 0;
+}
+
+function restoreSnapshot(snapStr) {
+  const snap = JSON.parse(snapStr);
+  grids = snap.grids;
+  activeGridIndex = snap.activeGridIndex || 0;
+  paletteItems = snap.paletteItems;
+  placedItems = snap.placedItems;
+  selectedIndices = [];
+  syncGridControlsUI();
+  renderPalette();
+  updateScaleDisplay();
+  updateUI();
+  triggerSave();
+}
+
+function undoAction() {
+  if (undoStack.length === 0) return;
+  redoStack.push(createHistorySnapshot());
+  const prev = undoStack.pop();
+  restoreSnapshot(prev);
+  updateHistoryButtons();
+}
+
+function redoAction() {
+  if (redoStack.length === 0) return;
+  undoStack.push(createHistorySnapshot());
+  const next = redoStack.pop();
+  restoreSnapshot(next);
+  updateHistoryButtons();
+}
+
+// 拖曳開始前的快照暫存
+let dragStartSnapshot = null;
+
 let ghConfig = { owner: '', repo: '', token: '', autoSync: true };
 let syncDebounceTimer = null;
 
@@ -415,7 +504,6 @@ function loadGhConfig() {
     if (raw) {
       ghConfig = { ...ghConfig, ...JSON.parse(raw) };
     } else {
-      // 自動從網址列推測 GitHub 帳號與儲存庫名稱 (例如 lb13621.github.io/light-planner)
       const host = window.location.hostname;
       if (host.endsWith('.github.io')) {
         ghConfig.owner = host.split('.')[0];
@@ -448,11 +536,12 @@ function saveGhConfigAndSync() {
   pushToGitHub(true);
 }
 
-// 取得目前完整狀態物件 (壓縮底圖以確保能順利存入 GitHub JSON)
 function buildCurrentStatePayload() {
   return {
     updatedAt: Date.now(),
-    gridBox,
+    grids,
+    activeGridIndex,
+    gridBox: getActiveGrid(), // 相容舊版欄位
     realCellCm: document.getElementById('realCellCm').value,
     bgResolutionScale: document.getElementById('bgResolutionScale').value,
     bgOpacity: document.getElementById('bgOpacity').value,
@@ -463,7 +552,6 @@ function buildCurrentStatePayload() {
   };
 }
 
-// UTF-8 安全 Base64 編解碼
 function utf8ToBase64(str) {
   return btoa(unescape(encodeURIComponent(str)));
 }
@@ -471,7 +559,6 @@ function base64ToUtf8(b64) {
   return decodeURIComponent(escape(atob(b64.replace(/\s/g, ''))));
 }
 
-// 推送存檔至 GitHub data.json
 async function pushToGitHub(manual = false) {
   if (!ghConfig.owner || !ghConfig.repo || !ghConfig.token) {
     if (manual) openGhModal();
@@ -487,7 +574,6 @@ async function pushToGitHub(manual = false) {
   };
 
   try {
-    // 1. 先查詢 data.json 目前的 sha (若檔案已存在則更新需要 sha)
     let sha = null;
     const getRes = await fetch(apiUrl + '?t=' + Date.now(), { headers });
     if (getRes.ok) {
@@ -495,7 +581,6 @@ async function pushToGitHub(manual = false) {
       sha = fileInfo.sha;
     }
 
-    // 2. 上傳最新配置
     const contentStr = JSON.stringify(buildCurrentStatePayload());
     const body = {
       message: 'Auto-save light planner layout',
@@ -522,7 +607,6 @@ async function pushToGitHub(manual = false) {
   }
 }
 
-// 從 GitHub 讀取最新 data.json (公開儲存庫免 Token 也能讀，有 Token 則走 API 避免快取延遲)
 async function pullFromGitHub(manual = false) {
   if (!ghConfig.owner || !ghConfig.repo) return;
   try {
@@ -540,7 +624,6 @@ async function pullFromGitHub(manual = false) {
         data = JSON.parse(base64ToUtf8(fileInfo.content));
       }
     } else {
-      // 未設定 Token 的裝置（例如剛打開的手機），嘗試直接讀取同網域下的 data.json
       const res = await fetch(`${DATA_FILE_PATH}?t=${Date.now()}`);
       if (res.ok) {
         data = await res.json();
@@ -550,11 +633,11 @@ async function pullFromGitHub(manual = false) {
     if (data) {
       const localRaw = localStorage.getItem(STORAGE_KEY);
       const localData = localRaw ? JSON.parse(localRaw) : null;
-      // 若手動下載，或雲端版本比本機新，則套用雲端資料
       if (manual || !localData || (data.updatedAt && data.updatedAt > (localData.updatedAt || 0))) {
         applyLoadedData(data);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         selectedIndices = [];
+        syncGridControlsUI();
         renderPalette();
         updateScaleDisplay();
         updateUI();
@@ -569,7 +652,6 @@ async function pullFromGitHub(manual = false) {
   }
 }
 
-// 統一觸發儲存：立即存本機 + 延遲 1.5 秒自動上傳 GitHub (避免拖曳過程頻繁發送請求)
 function triggerSave() {
   const payload = buildCurrentStatePayload();
   try {
@@ -670,7 +752,7 @@ function loadFromLocal() {
   try {
     const data = JSON.parse(raw);
     applyLoadedData(data);
-    if (gridBox.locked || placedItems.length > 0) {
+    if (getActiveGrid().locked || placedItems.length > 0) {
       switchTab('place');
     }
   } catch (e) {}
@@ -687,12 +769,15 @@ function applyLoadedData(data) {
     document.getElementById('gridOpacity').value = data.gridOpacity;
     document.getElementById('gridOpacityVal').innerText = data.gridOpacity + '%';
   }
-  if (data.gridBox) {
-    gridBox = data.gridBox;
-    document.getElementById('gridCols').value = gridBox.cols;
-    document.getElementById('gridRows').value = gridBox.rows;
-    updateLockBtnUI();
+  if (data.grids && Array.isArray(data.grids) && data.grids.length > 0) {
+    grids = data.grids;
+    activeGridIndex = Math.min(grids.length - 1, Math.max(0, data.activeGridIndex || 0));
+  } else if (data.gridBox) {
+    grids = [{ id: 'g1', name: '主網格 1', ...data.gridBox }];
+    activeGridIndex = 0;
   }
+  syncGridControlsUI();
+
   if (data.paletteItems) paletteItems = data.paletteItems;
   if (data.placedItems) placedItems = data.placedItems;
   if (data.bgImageDataURL) {
@@ -706,24 +791,91 @@ function applyLoadedData(data) {
   }
 }
 
+// 多組網格切換與管理函式
+function syncGridControlsUI() {
+  const sel = document.getElementById('activeGridSelect');
+  sel.innerHTML = grids.map((g, idx) =>
+    `<option value="${idx}" ${idx === activeGridIndex ? 'selected' : ''}>${g.name} (${g.cols}×${g.rows})</option>`
+  ).join('');
+
+  const g = getActiveGrid();
+  document.getElementById('gridCols').value = g.cols;
+  document.getElementById('gridRows').value = g.rows;
+  document.getElementById('delGridBtn').style.display = grids.length > 1 ? 'inline-block' : 'none';
+  updateLockBtnUI();
+}
+
+function addNewGrid() {
+  recordHistory();
+  const prev = getActiveGrid();
+  const newNum = grids.length + 1;
+  grids.push({
+    id: 'g_' + Date.now(),
+    name: `網格 ${newNum}`,
+    x: Math.min(canvas.width - 150, prev.x + 40),
+    y: Math.min(canvas.height - 150, prev.y + 40),
+    w: Math.round(prev.w * 0.6),
+    h: Math.round(prev.h * 0.6),
+    cols: Math.max(2, Math.round(prev.cols * 0.6)),
+    rows: Math.max(2, Math.round(prev.rows * 0.6)),
+    locked: false
+  });
+  activeGridIndex = grids.length - 1;
+  syncGridControlsUI();
+  updateScaleDisplay();
+  triggerSave();
+}
+
+function switchActiveGrid(idx) {
+  activeGridIndex = idx;
+  syncGridControlsUI();
+  updateScaleDisplay();
+  triggerSave();
+}
+
+function renameActiveGrid() {
+  const g = getActiveGrid();
+  const newName = prompt('請輸入此網格的區域名稱（例如：大廳區、走廊區）：', g.name);
+  if (!newName || !newName.trim()) return;
+  recordHistory();
+  g.name = newName.trim();
+  syncGridControlsUI();
+  triggerSave();
+}
+
+function deleteActiveGrid() {
+  if (grids.length <= 1) return;
+  const g = getActiveGrid();
+  if (!confirm(`確定要刪除「${g.name}」嗎？（已放置的燈具會保留在畫布上）`)) return;
+  recordHistory();
+  grids.splice(activeGridIndex, 1);
+  activeGridIndex = Math.max(0, activeGridIndex - 1);
+  syncGridControlsUI();
+  updateScaleDisplay();
+  triggerSave();
+}
+
 function clearAllMemory() {
   if (!confirm('確定要清空目前所有燈具配置嗎？')) return;
+  recordHistory();
   localStorage.removeItem(STORAGE_KEY);
   placedItems = [];
   selectedIndices = [];
   bgImage = null;
   bgImageDataURL = null;
-  gridBox.locked = false;
-  updateLockBtnUI();
+  grids = [{ id: 'g1', name: '主網格 1', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false }];
+  activeGridIndex = 0;
+  syncGridControlsUI();
   switchTab('grid');
   updateUI();
   triggerSave();
 }
 
 function getMetrics() {
+  const g = getActiveGrid();
   const realCm = Math.max(1, parseFloat(document.getElementById('realCellCm').value) || 60);
-  const cellW = gridBox.w / gridBox.cols;
-  const cellH = gridBox.h / gridBox.rows;
+  const cellW = g.w / g.cols;
+  const cellH = g.h / g.rows;
   const pxPerCmX = cellW / realCm;
   const pxPerCmY = cellH / realCm;
   return { realCm, cellW, cellH, pxPerCmX, pxPerCmY };
@@ -740,56 +892,65 @@ function updateScaleDisplay() {
 function updateCustomPreviewHint() {
   const realCm = Math.max(1, parseFloat(document.getElementById('realCellCm').value) || 60);
   const lenCm = parseFloat(document.getElementById('newLengthCm').value) || 0;
-  const grids = (lenCm / realCm).toFixed(1);
-  document.getElementById('customGridHint').innerText = `≈ ${grids} 格長`;
+  const gridsCount = (lenCm / realCm).toFixed(1);
+  document.getElementById('customGridHint').innerText = `≈ ${gridsCount} 格長`;
 }
 
 function updateLockBtnUI() {
+  const g = getActiveGrid();
   const btn = document.getElementById('lockGridBtn');
-  if (gridBox.locked) {
+  if (g.locked) {
     btn.className = 'lock-btn locked';
-    btn.innerText = '🔒 已鎖定網格（點此解除鎖定）';
+    btn.innerText = `🔒 已鎖定「${g.name}」（點此解除鎖定）`;
   } else {
     btn.className = 'lock-btn unlocked';
-    btn.innerText = '🔓 未鎖定：拖曳紅框／拉右下角藍點對圖';
+    btn.innerText = `🔓 未鎖定「${g.name}」：拖曳紅框／拉藍點對圖`;
   }
 }
 
 function toggleGridLock() {
-  gridBox.locked = !gridBox.locked;
+  recordHistory();
+  const g = getActiveGrid();
+  g.locked = !g.locked;
   updateLockBtnUI();
   triggerSave();
   drawCanvas();
 }
 
 function adjustGridCount(type, delta) {
-  if (type === 'cols') gridBox.cols = Math.max(1, gridBox.cols + delta);
-  if (type === 'rows') gridBox.rows = Math.max(1, gridBox.rows + delta);
-  document.getElementById('gridCols').value = gridBox.cols;
-  document.getElementById('gridRows').value = gridBox.rows;
+  recordHistory();
+  const g = getActiveGrid();
+  if (type === 'cols') g.cols = Math.max(1, g.cols + delta);
+  if (type === 'rows') g.rows = Math.max(1, g.rows + delta);
+  syncGridControlsUI();
   updateScaleDisplay();
   triggerSave();
 }
 
 function updateGridFromInput() {
-  gridBox.cols = Math.max(1, parseInt(document.getElementById('gridCols').value) || 10);
-  gridBox.rows = Math.max(1, parseInt(document.getElementById('gridRows').value) || 10);
+  recordHistory();
+  const g = getActiveGrid();
+  g.cols = Math.max(1, parseInt(document.getElementById('gridCols').value) || 10);
+  g.rows = Math.max(1, parseInt(document.getElementById('gridRows').value) || 10);
+  syncGridControlsUI();
   updateScaleDisplay();
   triggerSave();
 }
 
+// 磁吸計算：優先吸附至目前作用中的網格 (getActiveGrid())
 function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   const mode = document.getElementById('snapMode').value;
   if (mode === 'none' && overrideAlign === null) return { x, y, snappedAngle: null };
 
+  const g = getActiveGrid();
   const m = getMetrics();
-  if (x < gridBox.x - m.cellW / 2 || x > gridBox.x + gridBox.w + m.cellW / 2 ||
-      y < gridBox.y - m.cellH / 2 || y > gridBox.y + gridBox.h + m.cellH / 2) {
+  if (x < g.x - m.cellW / 2 || x > g.x + g.w + m.cellW / 2 ||
+      y < g.y - m.cellH / 2 || y > g.y + g.h + m.cellH / 2) {
     return { x, y, snappedAngle: null };
   }
 
-  const relX = x - gridBox.x;
-  const relY = y - gridBox.y;
+  const relX = x - g.x;
+  const relY = y - g.y;
   const alignInCell = overrideAlign || document.getElementById('alignInCell').value;
   const autoRot = forceAutoRot !== null ? forceAutoRot : document.getElementById('autoRotateEdge').checked;
 
@@ -798,10 +959,10 @@ function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   const itemWidPxX = item ? item.cmW * m.pxPerCmX : m.cellW;
   const itemWidPxY = item ? item.cmW * m.pxPerCmY : m.cellH;
 
-  const colIdx = Math.min(gridBox.cols - 1, Math.max(0, Math.floor(relX / m.cellW)));
-  const rowIdx = Math.min(gridBox.rows - 1, Math.max(0, Math.floor(relY / m.cellH)));
-  const cellLeft = gridBox.x + colIdx * m.cellW;
-  const cellTop = gridBox.y + rowIdx * m.cellH;
+  const colIdx = Math.min(g.cols - 1, Math.max(0, Math.floor(relX / m.cellW)));
+  const rowIdx = Math.min(g.rows - 1, Math.max(0, Math.floor(relY / m.cellH)));
+  const cellLeft = g.x + colIdx * m.cellW;
+  const cellTop = g.y + rowIdx * m.cellH;
 
   function calcAlignedCoord(cellStart, cellSpan, objSpan) {
     if (alignInCell === 'start') return cellStart + objSpan / 2;
@@ -816,16 +977,16 @@ function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   const centerY = calcAlignedCoord(cellTop, m.cellH, inCellSpanY);
   const distCenter = Math.hypot(x - centerX, y - centerY);
 
-  const nearestVLineIdx = Math.min(gridBox.cols, Math.max(0, Math.round(relX / m.cellW)));
-  const vEdgeX = gridBox.x + nearestVLineIdx * m.cellW;
+  const nearestVLineIdx = Math.min(g.cols, Math.max(0, Math.round(relX / m.cellW)));
+  const vEdgeX = g.x + nearestVLineIdx * m.cellW;
   const vSpanY = (item && (autoRot || isCurrentlyVert)) ? itemLenPxY : itemWidPxY;
   const vEdgeY = calcAlignedCoord(cellTop, m.cellH, vSpanY);
   const distVEdge = Math.hypot(x - vEdgeX, y - vEdgeY);
 
-  const nearestHLineIdx = Math.min(gridBox.rows, Math.max(0, Math.round(relY / m.cellH)));
+  const nearestHLineIdx = Math.min(g.rows, Math.max(0, Math.round(relY / m.cellH)));
   const hSpanX = (item && (autoRot || !isCurrentlyVert)) ? itemLenPxX : itemWidPxX;
   const hEdgeX = calcAlignedCoord(cellLeft, m.cellW, hSpanX);
-  const hEdgeY = gridBox.y + nearestHLineIdx * m.cellH;
+  const hEdgeY = g.y + nearestHLineIdx * m.cellH;
   const distHEdge = Math.hypot(x - hEdgeX, y - hEdgeY);
 
   const bestEdge = distVEdge < distHEdge
@@ -850,13 +1011,54 @@ function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
 
 function snapSelectedAlign(alignType) {
   if (selectedIndices.length === 0) return;
+  recordHistory();
   document.getElementById('alignInCell').value = alignType;
   selectedIndices.forEach(idx => {
     const it = placedItems[idx];
+    if (it.locked) return;
     const snapped = applySnap(it.x, it.y, it, alignType, false);
     it.x = snapped.x;
     it.y = snapped.y;
   });
+  updateUI();
+  triggerSave();
+}
+
+function toggleSelectedLock() {
+  if (selectedIndices.length === 0) return;
+  recordHistory();
+  const allLocked = selectedIndices.every(idx => placedItems[idx].locked);
+  const nextState = !allLocked;
+  selectedIndices.forEach(idx => {
+    placedItems[idx].locked = nextState;
+  });
+  updateUI();
+  triggerSave();
+}
+
+function togglePaletteGroupLock(e, idx) {
+  e.stopPropagation();
+  recordHistory();
+  const target = paletteItems[idx];
+  const nextLocked = !target.locked;
+  target.locked = nextLocked;
+
+  placedItems.forEach(p => {
+    if ((target.id && p.paletteId === target.id) || p.name === target.name) {
+      p.locked = nextLocked;
+    }
+  });
+
+  renderPalette();
+  updateUI();
+  triggerSave();
+}
+
+function toggleAllPlacedLock(lockState) {
+  recordHistory();
+  placedItems.forEach(p => { p.locked = lockState; });
+  paletteItems.forEach(t => { t.locked = lockState; });
+  renderPalette();
   updateUI();
   triggerSave();
 }
@@ -900,6 +1102,7 @@ function cancelEditPalette() {
 
 function deletePaletteItem(e, idx) {
   e.stopPropagation();
+  recordHistory();
   if (editingPaletteIndex === idx) cancelEditPalette();
   else if (editingPaletteIndex > idx) editingPaletteIndex--;
   paletteItems.splice(idx, 1);
@@ -908,6 +1111,7 @@ function deletePaletteItem(e, idx) {
 }
 
 function resetDefaultPalette() {
+  recordHistory();
   cancelEditPalette();
   paletteItems = JSON.parse(JSON.stringify(DEFAULT_PALETTE));
   renderPalette();
@@ -926,13 +1130,16 @@ function renderPalette() {
 
   paletteItems.forEach((item, idx) => {
     const div = document.createElement('div');
-    div.className = 'palette-item' + (idx === editingPaletteIndex ? ' being-edited' : '');
+    const isLocked = !!item.locked;
+    div.className = 'palette-item' +
+      (idx === editingPaletteIndex ? ' being-edited' : '') +
+      (isLocked ? ' group-locked' : '');
     div.draggable = true;
     
     let previewStyle = `background:${item.color}; opacity:0.9; border:1px solid #fff;`;
     if (item.shape === 'circle') previewStyle += 'border-radius:50%; width:18px; height:18px;';
-    else if (item.shape === 'strip') previewStyle += 'width:24px; height:7px;';
-    else previewStyle += 'width:20px; height:20px;';
+    else if (item.shape === 'strip') previewStyle += 'width:22px; height:7px;';
+    else previewStyle += 'width:18px; height:18px;';
 
     const spanText = (item.cmL / realCm).toFixed(1).replace(/\.0$/, '');
     div.innerHTML = `
@@ -941,6 +1148,7 @@ function renderPalette() {
         <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${item.name}</div>
         <div style="font-size:11px; color:#aaa;">${item.cmL}×${item.cmW} cm (${spanText} 格)</div>
       </div>
+      <button class="icon-btn lock-palette-btn ${isLocked ? 'is-locked' : ''}" title="${isLocked ? '已鎖定此款所有燈具 (點此解鎖)' : '鎖定畫布上所有此款燈具'}" onclick="togglePaletteGroupLock(event, ${idx})">${isLocked ? '🔒' : '🔓'}</button>
       <button class="icon-btn edit-palette-btn" title="修改此素材顏色與尺寸" onclick="startEditPaletteItem(event, ${idx})">✎</button>
       <button class="icon-btn del-palette-btn" title="從清單移除此素材" onclick="deletePaletteItem(event, ${idx})">✕</button>
     `;
@@ -995,6 +1203,7 @@ container.addEventListener('drop', (e) => {
 });
 
 function addItemToCanvas(template, rawX, rawY) {
+  recordHistory();
   const newItem = {
     paletteId: template.id || null,
     name: template.name,
@@ -1004,7 +1213,8 @@ function addItemToCanvas(template, rawX, rawY) {
     cmW: template.cmW,
     x: rawX,
     y: rawY,
-    angle: 0
+    angle: 0,
+    locked: !!template.locked
   };
   const snapped = applySnap(rawX, rawY, newItem);
   newItem.x = snapped.x;
@@ -1019,6 +1229,7 @@ function addItemToCanvas(template, rawX, rawY) {
 }
 
 function submitCustomItem() {
+  recordHistory();
   const lenCm = Math.max(5, parseFloat(document.getElementById('newLengthCm').value) || 30);
   const widCm = Math.max(5, parseFloat(document.getElementById('newWidthCm').value) || 10);
   const shape = document.getElementById('newShape').value;
@@ -1037,7 +1248,8 @@ function submitCustomItem() {
       shape,
       color,
       cmL: lenCm,
-      cmW: widCm
+      cmW: widCm,
+      locked: !!oldItem.locked
     };
 
     if (document.getElementById('syncCanvasItems').checked) {
@@ -1056,7 +1268,7 @@ function submitCustomItem() {
     updateUI();
     triggerSave();
   } else {
-    paletteItems.push({ id: 'c_' + Date.now(), name, shape, color, cmL: lenCm, cmW: widCm });
+    paletteItems.push({ id: 'c_' + Date.now(), name, shape, color, cmL: lenCm, cmW: widCm, locked: false });
     document.getElementById('newName').value = '';
     renderPalette();
     switchTab('place');
@@ -1064,7 +1276,6 @@ function submitCustomItem() {
   }
 }
 
-// 匯入平面圖時適度壓縮至 1200px 內並轉為 JPEG/PNG，確保 JSON 檔案輕量化且可秒速同步至 GitHub
 document.getElementById('bgUpload').addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -1106,58 +1317,73 @@ function resizeBackgroundImage(resetGrid = false, shouldSave = true) {
   canvas.height = Math.round(bgImage.height * baseRatio * userRatio);
 
   if (resetGrid) {
-    gridBox.x = Math.round(canvas.width * 0.08);
-    gridBox.y = Math.round(canvas.height * 0.06);
-    gridBox.w = Math.round(canvas.width * 0.84);
-    gridBox.h = Math.round(canvas.height * 0.56);
+    const g = getActiveGrid();
+    g.x = Math.round(canvas.width * 0.08);
+    g.y = Math.round(canvas.height * 0.06);
+    g.w = Math.round(canvas.width * 0.84);
+    g.h = Math.round(canvas.height * 0.56);
   }
   updateScaleDisplay();
   if (shouldSave) triggerSave();
 }
 
+// 繪製所有網格 (目前作用中的網格以紅線與藍框顯示，其餘網格以淡青色虛線顯示)
 function drawGridOverlay() {
   if (!document.getElementById('showGrid').checked) return;
-  const cellW = gridBox.w / gridBox.cols;
-  const cellH = gridBox.h / gridBox.rows;
   const gAlpha = (parseFloat(document.getElementById('gridOpacity').value) || 45) / 100;
 
-  ctx.save();
-  ctx.strokeStyle = `rgba(255, 0, 85, ${gAlpha})`;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let c = 0; c <= gridBox.cols; c++) {
-    const x = gridBox.x + c * cellW;
-    ctx.moveTo(x, gridBox.y);
-    ctx.lineTo(x, gridBox.y + gridBox.h);
-  }
-  for (let r = 0; r <= gridBox.rows; r++) {
-    const y = gridBox.y + r * cellH;
-    ctx.moveTo(gridBox.x, y);
-    ctx.lineTo(gridBox.x + gridBox.w, y);
-  }
-  ctx.stroke();
+  grids.forEach((g, idx) => {
+    const isActive = (idx === activeGridIndex);
+    const cellW = g.w / g.cols;
+    const cellH = g.h / g.rows;
 
-  if (!gridBox.locked) {
-    ctx.strokeStyle = '#00a8ff';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(gridBox.x, gridBox.y, gridBox.w, gridBox.h);
+    ctx.save();
+    if (isActive) {
+      ctx.strokeStyle = `rgba(255, 0, 85, ${gAlpha})`;
+      ctx.lineWidth = 1;
+    } else {
+      ctx.strokeStyle = `rgba(0, 168, 255, ${gAlpha * 0.65})`;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+    }
 
-    ctx.fillStyle = '#00a8ff';
-    ctx.fillRect(gridBox.x, gridBox.y - 22, 185, 22);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('✋ 拖曳紅框對圖 (未鎖定)', gridBox.x + 6, gridBox.y - 7);
+    ctx.beginPath();
+    for (let c = 0; c <= g.cols; c++) {
+      const x = g.x + c * cellW;
+      ctx.moveTo(x, g.y);
+      ctx.lineTo(x, g.y + g.h);
+    }
+    for (let r = 0; r <= g.rows; r++) {
+      const y = g.y + r * cellH;
+      ctx.moveTo(g.x, y);
+      ctx.lineTo(g.x + g.w, y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-    const hx = gridBox.x + gridBox.w;
-    const hy = gridBox.y + gridBox.h;
-    ctx.fillStyle = '#00a8ff';
-    ctx.fillRect(hx - 12, hy - 12, 24, 24);
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(hx - 12, hy - 12, 24, 24);
-  }
-  ctx.restore();
+    // 僅在目前選取且未鎖定的網格繪製藍色對圖控制框與右下角縮放手把
+    if (isActive && !g.locked) {
+      ctx.strokeStyle = '#00a8ff';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(g.x, g.y, g.w, g.h);
+
+      ctx.fillStyle = '#00a8ff';
+      ctx.fillRect(g.x, g.y - 22, 195, 22);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`✋ 拖曳「${g.name}」對圖`, g.x + 6, g.y - 7);
+
+      const hx = g.x + g.w;
+      const hy = g.y + g.h;
+      ctx.fillStyle = '#00a8ff';
+      ctx.fillRect(hx - 12, hy - 12, 24, 24);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(hx - 12, hy - 12, 24, 24);
+    }
+    ctx.restore();
+  });
 }
 
 function getItemPixelSize(item) {
@@ -1213,13 +1439,22 @@ function drawCanvas(hideGridForExport = false) {
 
     if (!hideGridForExport && selectedIndices.includes(idx)) {
       ctx.globalAlpha = 1.0;
-      ctx.strokeStyle = '#00e5ff';
+      ctx.strokeStyle = item.locked ? '#2ecc71' : '#00e5ff';
       ctx.lineWidth = 2.5;
       ctx.setLineDash([4, 3]);
       const pad = 6;
       ctx.strokeRect(-pxSize.w / 2 - pad, -pxSize.h / 2 - pad, pxSize.w + pad * 2, pxSize.h + pad * 2);
     }
     ctx.restore();
+
+    if (!hideGridForExport && item.locked) {
+      ctx.save();
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔒', item.x + pxSize.w / 2 + 4, item.y - pxSize.h / 2 - 4);
+      ctx.restore();
+    }
   });
 
   if (!hideGridForExport && dragMode === 'marquee' && marqueeBox) {
@@ -1244,11 +1479,13 @@ function startSinglePointerAction(clientX, clientY, isShiftKey = false) {
   }
 
   const pos = screenToCanvas(clientX, clientY);
+  const g = getActiveGrid();
   dragMode = null;
+  dragStartSnapshot = createHistorySnapshot();
 
-  if (!isShiftKey && !gridBox.locked && document.getElementById('showGrid').checked) {
-    const hx = gridBox.x + gridBox.w;
-    const hy = gridBox.y + gridBox.h;
+  if (!isShiftKey && !g.locked && document.getElementById('showGrid').checked) {
+    const hx = g.x + g.w;
+    const hy = g.y + g.h;
     const hitTol = 24 / viewTransform.scale;
     if (Math.abs(pos.x - hx) <= hitTol && Math.abs(pos.y - hy) <= hitTol) {
       dragMode = 'gridResize';
@@ -1256,37 +1493,47 @@ function startSinglePointerAction(clientX, clientY, isShiftKey = false) {
     }
   }
 
-  let hitIndex = -1;
+  let unlockedHit = -1;
+  let lockedHit = -1;
   for (let i = placedItems.length - 1; i >= 0; i--) {
     const it = placedItems[i];
     const pxSize = getItemPixelSize(it);
     const hitRadius = Math.max(pxSize.w, pxSize.h) / 2 + (14 / viewTransform.scale);
     if (Math.abs(pos.x - it.x) <= hitRadius && Math.abs(pos.y - it.y) <= hitRadius) {
-      hitIndex = i;
-      break;
+      if (!it.locked && unlockedHit === -1) unlockedHit = i;
+      if (it.locked && lockedHit === -1) lockedHit = i;
     }
   }
 
-  if (hitIndex !== -1) {
+  if (unlockedHit !== -1) {
     if (isShiftKey) {
-      if (selectedIndices.includes(hitIndex)) {
-        selectedIndices = selectedIndices.filter(idx => idx !== hitIndex);
+      if (selectedIndices.includes(unlockedHit)) {
+        selectedIndices = selectedIndices.filter(idx => idx !== unlockedHit);
       } else {
-        selectedIndices.push(hitIndex);
+        selectedIndices.push(unlockedHit);
       }
       updateUI();
       return;
     } else {
-      if (!selectedIndices.includes(hitIndex)) {
-        selectedIndices = [hitIndex];
+      if (!selectedIndices.includes(unlockedHit)) {
+        selectedIndices = [unlockedHit];
       }
-      primaryDragIndex = hitIndex;
+      primaryDragIndex = unlockedHit;
       dragMode = 'item';
-      dragOffsetX = pos.x - placedItems[hitIndex].x;
-      dragOffsetY = pos.y - placedItems[hitIndex].y;
+      dragOffsetX = pos.x - placedItems[unlockedHit].x;
+      dragOffsetY = pos.y - placedItems[unlockedHit].y;
       updateUI();
       return;
     }
+  }
+
+  if (lockedHit !== -1 && !isShiftKey) {
+    selectedIndices = [lockedHit];
+    dragMode = 'pan';
+    panStartX = clientX - viewTransform.panX;
+    panStartY = clientY - viewTransform.panY;
+    updateUI();
+    return;
   }
 
   if (isShiftKey) {
@@ -1299,12 +1546,12 @@ function startSinglePointerAction(clientX, clientY, isShiftKey = false) {
 
   selectedIndices = [];
 
-  if (!gridBox.locked && document.getElementById('showGrid').checked) {
-    if (pos.x >= gridBox.x && pos.x <= gridBox.x + gridBox.w &&
-        pos.y >= gridBox.y - 25 && pos.y <= gridBox.y + gridBox.h) {
+  if (!g.locked && document.getElementById('showGrid').checked) {
+    if (pos.x >= g.x && pos.x <= g.x + g.w &&
+        pos.y >= g.y - 25 && pos.y <= g.y + g.h) {
       dragMode = 'gridMove';
-      dragOffsetX = pos.x - gridBox.x;
-      dragOffsetY = pos.y - gridBox.y;
+      dragOffsetX = pos.x - g.x;
+      dragOffsetY = pos.y - g.y;
       updateUI();
       return;
     }
@@ -1327,6 +1574,7 @@ function moveSinglePointerAction(clientX, clientY) {
   }
 
   const pos = screenToCanvas(clientX, clientY);
+  const g = getActiveGrid();
 
   if (dragMode === 'marquee' && marqueeBox) {
     marqueeBox.currX = pos.x;
@@ -1338,21 +1586,22 @@ function moveSinglePointerAction(clientX, clientY) {
 
     selectedIndices = [];
     placedItems.forEach((it, idx) => {
-      if (it.x >= minX && it.x <= maxX && it.y >= minY && it.y <= maxY) {
+      if (!it.locked && it.x >= minX && it.x <= maxX && it.y >= minY && it.y <= maxY) {
         selectedIndices.push(idx);
       }
     });
     updateUI();
   } else if (dragMode === 'gridResize') {
-    gridBox.w = Math.max(40, pos.x - gridBox.x);
-    gridBox.h = Math.max(40, pos.y - gridBox.y);
+    g.w = Math.max(40, pos.x - g.x);
+    g.h = Math.max(40, pos.y - g.y);
     updateScaleDisplay();
   } else if (dragMode === 'gridMove') {
-    gridBox.x = pos.x - dragOffsetX;
-    gridBox.y = pos.y - dragOffsetY;
+    g.x = pos.x - dragOffsetX;
+    g.y = pos.y - dragOffsetY;
     drawCanvas();
   } else if (dragMode === 'item' && primaryDragIndex !== -1) {
     const primaryItem = placedItems[primaryDragIndex];
+    if (primaryItem.locked) return;
     const oldX = primaryItem.x;
     const oldY = primaryItem.y;
 
@@ -1361,8 +1610,10 @@ function moveSinglePointerAction(clientX, clientY) {
     const dy = snapped.y - oldY;
 
     selectedIndices.forEach(idx => {
-      placedItems[idx].x += dx;
-      placedItems[idx].y += dy;
+      if (!placedItems[idx].locked) {
+        placedItems[idx].x += dx;
+        placedItems[idx].y += dy;
+      }
     });
 
     if (selectedIndices.length === 1 && snapped.snappedAngle !== null &&
@@ -1371,6 +1622,22 @@ function moveSinglePointerAction(clientX, clientY) {
     }
     drawCanvas();
   }
+}
+
+function finishPointerAction() {
+  if (dragMode === 'marquee') {
+    marqueeBox = null;
+    drawCanvas();
+  } else if (dragMode && dragMode !== 'pan' && dragMode !== 'marquee') {
+    // 若拖曳前後狀態確實有改變，寫入復原紀錄堆疊
+    if (dragStartSnapshot && dragStartSnapshot !== createHistorySnapshot()) {
+      recordHistory(dragStartSnapshot);
+    }
+    triggerSave();
+  }
+  dragMode = null;
+  primaryDragIndex = -1;
+  dragStartSnapshot = null;
 }
 
 container.addEventListener('mousedown', (e) => {
@@ -1384,16 +1651,7 @@ window.addEventListener('mousemove', (e) => {
   moveSinglePointerAction(e.clientX, e.clientY);
 });
 
-window.addEventListener('mouseup', () => {
-  if (dragMode === 'marquee') {
-    marqueeBox = null;
-    drawCanvas();
-  } else if (dragMode && dragMode !== 'pan') {
-    triggerSave();
-  }
-  dragMode = null;
-  primaryDragIndex = -1;
-});
+window.addEventListener('mouseup', finishPointerAction);
 
 container.addEventListener('touchstart', (e) => {
   if (e.target.closest('.floating-controls')) return;
@@ -1442,14 +1700,27 @@ container.addEventListener('touchmove', (e) => {
 container.addEventListener('touchend', (e) => {
   if (e.touches.length < 2) isPinching = false;
   if (e.touches.length === 0) {
-    if (dragMode && dragMode !== 'pan') triggerSave();
-    dragMode = null;
-    primaryDragIndex = -1;
+    finishPointerAction();
   }
 });
 
+// 鍵盤快捷鍵監聽：支援 Ctrl+Z 復原、Ctrl+Y 重做、Delete 刪除、方向鍵微調、R 旋轉
 window.addEventListener('keydown', (e) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+  // Ctrl+Z 復原 / Ctrl+Y 或 Ctrl+Shift+Z 重做
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+    e.preventDefault();
+    if (e.shiftKey) redoAction();
+    else undoAction();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
+    e.preventDefault();
+    redoAction();
+    return;
+  }
+
   if (selectedIndices.length === 0) return;
 
   if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
@@ -1460,22 +1731,26 @@ window.addEventListener('keydown', (e) => {
     deleteSelected();
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
-    selectedIndices.forEach(idx => placedItems[idx].y -= 1);
+    recordHistory();
+    selectedIndices.forEach(idx => { if (!placedItems[idx].locked) placedItems[idx].y -= 1; });
     drawCanvas();
     triggerSave();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
-    selectedIndices.forEach(idx => placedItems[idx].y += 1);
+    recordHistory();
+    selectedIndices.forEach(idx => { if (!placedItems[idx].locked) placedItems[idx].y += 1; });
     drawCanvas();
     triggerSave();
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
-    selectedIndices.forEach(idx => placedItems[idx].x -= 1);
+    recordHistory();
+    selectedIndices.forEach(idx => { if (!placedItems[idx].locked) placedItems[idx].x -= 1; });
     drawCanvas();
     triggerSave();
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
-    selectedIndices.forEach(idx => placedItems[idx].x += 1);
+    recordHistory();
+    selectedIndices.forEach(idx => { if (!placedItems[idx].locked) placedItems[idx].x += 1; });
     drawCanvas();
     triggerSave();
   } else if (e.key === 'r' || e.key === 'R') {
@@ -1486,8 +1761,11 @@ window.addEventListener('keydown', (e) => {
 
 function rotateSelected(deg) {
   if (selectedIndices.length === 0) return;
+  recordHistory();
   selectedIndices.forEach(idx => {
-    placedItems[idx].angle = (placedItems[idx].angle + deg) % 360;
+    if (!placedItems[idx].locked) {
+      placedItems[idx].angle = (placedItems[idx].angle + deg) % 360;
+    }
   });
   updateUI();
   triggerSave();
@@ -1495,9 +1773,11 @@ function rotateSelected(deg) {
 
 function resizeSelectedByGrid(deltaGrid) {
   if (selectedIndices.length === 0) return;
+  recordHistory();
   const realCm = Math.max(1, parseFloat(document.getElementById('realCellCm').value) || 60);
   selectedIndices.forEach(idx => {
     const it = placedItems[idx];
+    if (it.locked) return;
     it.cmL = Math.max(10, it.cmL + deltaGrid * realCm);
     if (it.shape === 'circle') it.cmW = it.cmL;
   });
@@ -1507,13 +1787,14 @@ function resizeSelectedByGrid(deltaGrid) {
 
 function duplicateSelected() {
   if (selectedIndices.length === 0) return;
-  const cellW = gridBox.w / gridBox.cols;
-  const shift = document.getElementById('snapMode').value !== 'none' ? cellW : 25;
+  recordHistory();
+  const m = getMetrics();
+  const shift = document.getElementById('snapMode').value !== 'none' ? m.cellW : 25;
 
   const newIndices = [];
   selectedIndices.forEach(idx => {
     const orig = placedItems[idx];
-    placedItems.push({ ...orig, x: orig.x + shift, y: orig.y + shift });
+    placedItems.push({ ...orig, x: orig.x + shift, y: orig.y + shift, locked: false });
     newIndices.push(placedItems.length - 1);
   });
   selectedIndices = newIndices;
@@ -1523,8 +1804,11 @@ function duplicateSelected() {
 
 function deleteSelected() {
   if (selectedIndices.length === 0) return;
-  const sorted = [...selectedIndices].sort((a, b) => b - a);
-  sorted.forEach(idx => placedItems.splice(idx, 1));
+  recordHistory();
+  const unlockedSorted = selectedIndices
+    .filter(idx => !placedItems[idx].locked)
+    .sort((a, b) => b - a);
+  unlockedSorted.forEach(idx => placedItems.splice(idx, 1));
   selectedIndices = [];
   updateUI();
   triggerSave();
@@ -1535,10 +1819,26 @@ function updateUI() {
   const realCm = Math.max(1, parseFloat(document.getElementById('realCellCm').value) || 60);
   if (selectedIndices.length > 0) {
     panel.style.display = 'flex';
+    const anyLocked = selectedIndices.some(idx => placedItems[idx].locked);
+    const lockBtn = document.getElementById('toggleItemLockBtn');
+    if (anyLocked) {
+      lockBtn.innerText = '🔓 解鎖移動';
+      lockBtn.className = 'btn btn-orange';
+    } else {
+      lockBtn.innerText = '🔒 鎖定位置';
+      lockBtn.className = 'btn btn-green';
+    }
+
+    const editControls = ['alignDivider', 'btnAlignStart', 'btnAlignCenter', 'btnAlignEnd', 'editDivider', 'btnRotate90', 'btnResizePlus', 'btnResizeMinus', 'btnDeleteItem'];
+    editControls.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = anyLocked ? 'none' : '';
+    });
+
     if (selectedIndices.length === 1) {
       const it = placedItems[selectedIndices[0]];
       const span = (it.cmL / realCm).toFixed(1).replace(/\.0$/, '');
-      document.getElementById('selectedLabel').innerText = `${it.name} (${it.cmL}cm / ${span}格)`;
+      document.getElementById('selectedLabel').innerText = `${it.locked ? '🔒 ' : ''}${it.name} (${it.cmL}cm / ${span}格)`;
     } else {
       document.getElementById('selectedLabel').innerText = `已圈選 ${selectedIndices.length} 組燈具`;
     }
@@ -1588,6 +1888,7 @@ document.getElementById('jsonUpload').addEventListener('change', (e) => {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (ev) => {
+    recordHistory();
     const data = JSON.parse(ev.target.result);
     applyLoadedData(data);
     selectedIndices = [];
@@ -1599,9 +1900,9 @@ document.getElementById('jsonUpload').addEventListener('change', (e) => {
   reader.readAsText(file);
 });
 
-// 初始化流程：載入 GitHub 設定 -> 載入本機快取 -> 嘗試從 GitHub 拉取最新雲端存檔
 loadGhConfig();
 loadFromLocal();
+syncGridControlsUI();
 renderPalette();
 updateScaleDisplay();
 updateUI();
