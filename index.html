@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>平面圖燈具配置工具 (獨立圖層 + 比例尺隔離版)</title>
+<title>平面圖燈具配置工具 (自由跨圖層移動 + 比例尺隔離版)</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; height: 100vh; background: #1e1e1e; color: #fff; overflow: hidden; }
@@ -219,11 +219,10 @@
     <!-- 分頁 1：獨立圖層網格管理 -->
     <div class="tab-content active" id="tab_grid">
       <div class="section-title" style="margin-top:0;">
-        <span>🗂️ 獨立圖層清單 (互不干擾)</span>
-        <button class="btn btn-green" style="padding:2px 8px; font-size:11px;" onclick="addNewGrid()">➕ 新增圖層網格</button>
+        <span>🗂️ 網格圖層清單 (比例尺獨立)</span>
+        <button class="btn btn-green" style="padding:2px 8px; font-size:11px;" onclick="addNewGrid()">➕ 新增網格</button>
       </div>
       
-      <!-- 視覺化圖層列表：可切換目前編輯圖層、開關眼睛顯示、單獨鎖定整層 -->
       <div class="layer-list" id="layerListBox"></div>
 
       <div class="section-title" style="margin-top:4px;">
@@ -232,7 +231,7 @@
       </div>
       <div class="panel-box">
         <button id="lockGridBtn" class="lock-btn unlocked" onclick="toggleGridLock()">
-          🔓 未鎖定：拖曳紅框／拉右下角藍點對圖
+          🔓 未鎖定網格：拖曳紅框／拉右下角藍點對圖
         </button>
         <div class="row-between">
           <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
@@ -261,7 +260,7 @@
           </div>
         </div>
         <div class="scale-badge" id="scaleInfoBadge">
-          本圖層比例：1 格 (60 cm) = 36 × 36 px
+          本網格比例：1 格 (60 cm) = 36 × 36 px
         </div>
       </div>
 
@@ -300,9 +299,8 @@
 
     <!-- 分頁 2：排燈磁吸設定、素材拖曳庫與數量統計 -->
     <div class="tab-content" id="tab_place">
-      <!-- 頂部提示目前正在哪一個圖層上排燈，並支援快速切換圖層 -->
       <div style="background:#1a3a52; border:1px solid #4a90e2; padding:6px 8px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
-        <span>目前排燈圖層：</span>
+        <span>目前磁吸網格：</span>
         <select id="quickLayerSelect" onchange="switchActiveGrid(parseInt(this.value))" style="width:165px; font-weight:bold; color:#8ad0ff;"></select>
       </div>
 
@@ -331,9 +329,9 @@
       </div>
 
       <div class="section-title">
-        <span>👉 素材庫 (按 🔒 可鎖住同款)</span>
+        <span>👉 素材庫 (按 🔒 可鎖住同款燈具)</span>
         <div style="display:flex; gap:4px;">
-          <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="toggleAllPlacedLock(true)" title="鎖定畫布上所有燈具">全鎖</button>
+          <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="toggleAllPlacedLock(true)" title="鎖定畫布上所有燈具">全鎖燈</button>
           <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="toggleAllPlacedLock(false)" title="解鎖畫布上所有燈具">全解鎖</button>
           <button class="btn btn-gray" style="padding:2px 6px; font-size:11px;" onclick="resetDefaultPalette()">還原</button>
         </div>
@@ -401,7 +399,6 @@ let bgImageDataURL = null;
 
 let viewTransform = { scale: 1.0, panX: 30, panY: 20 };
 
-// 獨立圖層網格系統：每個圖層有自己的 visible(眼睛顯示)、locked(鎖定)、比例尺
 let grids = [
   { id: 'g1', name: '圖層 1 (主空間)', x: 65, y: 40, w: 648, h: 504, cols: 18, rows: 14, locked: false, visible: true }
 ];
@@ -794,9 +791,8 @@ function applyLoadedData(data) {
 
   if (data.paletteItems) paletteItems = data.paletteItems;
   if (data.placedItems) {
-    const fallbackM = getMetrics();
+    const fallbackM = getMetrics(grids[0]);
     const defaultGridId = grids[0].id;
-    // 遷移舊存檔燈具：為每顆已放置燈具鎖定其建立時的比例尺與所屬圖層
     placedItems = data.placedItems.map(it => ({
       ...it,
       layerId: it.layerId || defaultGridId,
@@ -817,7 +813,6 @@ function applyLoadedData(data) {
   }
 }
 
-// 渲染獨立圖層清單與快速切換選單
 function syncGridControlsUI() {
   const layerBox = document.getElementById('layerListBox');
   const quickSel = document.getElementById('quickLayerSelect');
@@ -834,16 +829,16 @@ function syncGridControlsUI() {
 
       div.innerHTML = `
         <button class="icon-btn" style="background:${g.visible !== false ? '#2c3e50' : '#1e1e1e'}; opacity:${g.visible !== false ? '1' : '0.45'};"
-          title="${g.visible !== false ? '隱藏此圖層(網格與燈具)' : '顯示此圖層'}"
+          title="${g.visible !== false ? '隱藏此網格圖層' : '顯示此網格圖層'}"
           onclick="toggleLayerVisibility(event, ${idx})">👁️</button>
         <div style="flex:1; overflow:hidden;">
           <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isActive ? '▶ ' : ''}${g.name}</div>
           <div style="font-size:11px; color:#aaa;">${g.cols}×${g.rows} 格 ｜ ${itemCount} 組燈具</div>
         </div>
         <button class="icon-btn ${g.locked ? 'is-locked' : ''}" style="${g.locked ? 'background:#28a745;border-color:#28a745;' : ''}"
-          title="${g.locked ? '圖層已鎖定 (點此解鎖)' : '鎖定此圖層 (網格與燈具皆不可移動)'}"
+          title="${g.locked ? '網格框已鎖定 (不影響燈具移動)' : '鎖定網格框位置與大小'}"
           onclick="toggleLayerLockByIndex(event, ${idx})">${g.locked ? '🔒' : '🔓'}</button>
-        ${grids.length > 1 ? `<button class="icon-btn del-palette-btn" title="刪除此圖層網格" onclick="deleteGridByIndex(event, ${idx})">✕</button>` : ''}
+        ${grids.length > 1 ? `<button class="icon-btn del-palette-btn" title="刪除此網格" onclick="deleteGridByIndex(event, ${idx})">✕</button>` : ''}
       `;
       layerBox.appendChild(div);
     });
@@ -875,22 +870,21 @@ function toggleLayerLockByIndex(e, idx) {
   e.stopPropagation();
   recordHistory();
   grids[idx].locked = !grids[idx].locked;
-  selectedIndices = [];
   syncGridControlsUI();
   updateUI();
   triggerSave();
 }
 
-// 新增圖層網格：預設自動鎖定先前的圖層，保護原本已設置好的燈具與網格不被誤動
+// 新增網格：鎖定舊網格框本身避免誤拉紅框，但不影響舊網格上的任何燈具移動與尺寸
 function addNewGrid() {
   recordHistory();
   const prev = getActiveGrid();
-  prev.locked = true; // 自動保護原本第一個圖層
+  prev.locked = true;
 
   const newNum = grids.length + 1;
   grids.push({
     id: 'g_' + Date.now(),
-    name: `圖層 ${newNum} (新區域)`,
+    name: `網格 ${newNum}`,
     x: Math.min(canvas.width - 150, prev.x + 40),
     y: Math.min(canvas.height - 150, prev.y + 40),
     w: Math.round(prev.w * 0.55),
@@ -919,7 +913,7 @@ function switchActiveGrid(idx) {
 
 function renameActiveGrid() {
   const g = getActiveGrid();
-  const newName = prompt('請輸入此圖層的區域名稱（例如：主客廳、走廊區）：', g.name);
+  const newName = prompt('請輸入此網格的區域名稱（例如：主客廳、走廊區）：', g.name);
   if (!newName || !newName.trim()) return;
   recordHistory();
   g.name = newName.trim();
@@ -931,7 +925,7 @@ function deleteGridByIndex(e, idx) {
   e.stopPropagation();
   if (grids.length <= 1) return;
   const target = grids[idx];
-  if (!confirm(`確定要刪除「${target.name}」嗎？（已放置的燈具會保留並轉移至第一個圖層）`)) return;
+  if (!confirm(`確定要刪除「${target.name}」嗎？（已放置的燈具會保留在畫布上）`)) return;
   recordHistory();
   const fallbackId = grids[idx === 0 ? 1 : 0].id;
   placedItems.forEach(p => {
@@ -975,7 +969,7 @@ function getMetrics(targetGrid = null) {
 function updateScaleDisplay() {
   const m = getMetrics();
   document.getElementById('scaleInfoBadge').innerText =
-    `本圖層比例：1 格 (${m.realCm} cm) = ${m.cellW.toFixed(1)} × ${m.cellH.toFixed(1)} px`;
+    `本網格比例：1 格 (${m.realCm} cm) = ${m.cellW.toFixed(1)} × ${m.cellH.toFixed(1)} px`;
   updateCustomPreviewHint();
   drawCanvas();
 }
@@ -992,7 +986,7 @@ function updateLockBtnUI() {
   const btn = document.getElementById('lockGridBtn');
   if (g.locked) {
     btn.className = 'lock-btn locked';
-    btn.innerText = `🔒 已鎖定「${g.name}」（網格與燈具皆受保護）`;
+    btn.innerText = `🔒 已鎖定「${g.name}」網格框（燈具仍可自由移動）`;
   } else {
     btn.className = 'lock-btn unlocked';
     btn.innerText = `🔓 未鎖定「${g.name}」：拖曳紅框／拉藍點對圖`;
@@ -1044,7 +1038,6 @@ function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   const alignInCell = overrideAlign || document.getElementById('alignInCell').value;
   const autoRot = forceAutoRot !== null ? forceAutoRot : document.getElementById('autoRotateEdge').checked;
 
-  // 優先使用燈具自身鎖定的比例尺，確保吸附對齊完全貼合它自己的實際長度
   const pX = (item && item.pxPerCmX) ? item.pxPerCmX : m.pxPerCmX;
   const pY = (item && item.pxPerCmY) ? item.pxPerCmY : m.pxPerCmY;
 
@@ -1103,12 +1096,9 @@ function applySnap(x, y, item, overrideAlign = null, forceAutoRot = null) {
   return { x, y, snappedAngle: null };
 }
 
+// 解除網格鎖定與跨圖層移動限制：只有燈具「本身被手動鎖定 (item.locked === true)」時才不可移動！
 function isItemEffectivelyLocked(item) {
-  if (item.locked) return true;
-  const layer = getGridById(item.layerId);
-  // 若該燈具屬於其他圖層，或所屬圖層已整層鎖定，則自動保護不被誤動
-  if (layer && (layer.locked || layer.id !== getActiveGrid().id)) return true;
-  return false;
+  return !!item.locked;
 }
 
 function isItemVisible(item) {
@@ -1162,12 +1152,10 @@ function togglePaletteGroupLock(e, idx) {
   triggerSave();
 }
 
+// 全鎖燈 / 全解鎖：針對畫布上所有可見燈具統一鎖定或解鎖
 function toggleAllPlacedLock(lockState) {
   recordHistory();
-  const activeLayerId = getActiveGrid().id;
-  placedItems.forEach(p => {
-    if (p.layerId === activeLayerId) p.locked = lockState;
-  });
+  placedItems.forEach(p => { p.locked = lockState; });
   paletteItems.forEach(t => { t.locked = lockState; });
   renderPalette();
   updateUI();
@@ -1313,7 +1301,6 @@ container.addEventListener('drop', (e) => {
   addItemToCanvas(paletteItems[idx], pt.x, pt.y);
 });
 
-// 新增燈具時，永久記錄「當下所屬圖層 (layerId)」與「當下網格比例尺 (pxPerCmX, pxPerCmY)」
 function addItemToCanvas(template, rawX, rawY) {
   recordHistory();
   const activeG = getActiveGrid();
@@ -1451,7 +1438,7 @@ function drawGridOverlay() {
   const gAlpha = (parseFloat(document.getElementById('gridOpacity').value) || 45) / 100;
 
   grids.forEach((g, idx) => {
-    if (g.visible === false) return; // 隱藏的圖層不繪製網格
+    if (g.visible === false) return;
     const isActive = (idx === activeGridIndex);
     const cellW = g.w / g.cols;
     const cellH = g.h / g.rows;
@@ -1504,7 +1491,6 @@ function drawGridOverlay() {
   });
 }
 
-// 關鍵修正：每顆燈具使用「自己誕生時記錄的比例尺 (item.pxPerCmX, item.pxPerCmY)」繪製，不再受其他網格大小影響！
 function getItemPixelSize(item) {
   const fallbackM = getMetrics();
   const pX = item.pxPerCmX || fallbackM.pxPerCmX;
@@ -1537,21 +1523,17 @@ function drawCanvas(hideGridForExport = false) {
     drawGridOverlay();
   }
 
-  const activeLayerId = getActiveGrid().id;
-
   placedItems.forEach((item, idx) => {
-    if (!isItemVisible(item)) return; // 隱藏圖層的燈具不顯示
+    if (!isItemVisible(item)) return;
 
     const pxSize = getItemPixelSize(item);
-    const isOtherLayer = (item.layerId && item.layerId !== activeLayerId);
 
     ctx.save();
     ctx.translate(item.x, item.y);
     ctx.rotate((item.angle * Math.PI) / 180);
 
     ctx.fillStyle = item.color;
-    // 在編輯模式下，非目前作用圖層的燈具稍微降低透明度以示區隔；匯出成品圖時全數以正常亮度繪製
-    ctx.globalAlpha = (!hideGridForExport && isOtherLayer) ? 0.65 : 0.85;
+    ctx.globalAlpha = 0.85;
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 1.5;
 
@@ -1575,7 +1557,7 @@ function drawCanvas(hideGridForExport = false) {
     }
     ctx.restore();
 
-    if (!hideGridForExport && item.locked && !isOtherLayer) {
+    if (!hideGridForExport && item.locked) {
       ctx.save();
       ctx.font = '12px sans-serif';
       ctx.textAlign = 'center';
@@ -1657,14 +1639,9 @@ function startSinglePointerAction(clientX, clientY, isShiftKey = false) {
     }
   }
 
-  // 若點中其他圖層或已鎖定燈具：若是同圖層手動鎖定的燈具則顯示解鎖鈕；若是其他圖層燈具則完全不誤觸，直接平滑移動畫布
+  // 若點中 manually locked (個別鎖定) 的燈具：選取並顯示底部「🔓 解鎖移動」按鈕，同時允許拖曳平移畫面
   if (lockedHit !== -1 && !isShiftKey) {
-    const hitItem = placedItems[lockedHit];
-    if (hitItem.layerId === g.id) {
-      selectedIndices = [lockedHit];
-    } else {
-      selectedIndices = [];
-    }
+    selectedIndices = [lockedHit];
     dragMode = 'pan';
     panStartX = clientX - viewTransform.panX;
     panStartY = clientY - viewTransform.panY;
